@@ -2595,7 +2595,9 @@ class ContourIntegrate(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "closed contour integration on the Riemann sphere P^1(C)"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 2
+    summary_text = "integrates closed contour on the Riemann sphere P^1(C)"
 
     def eval_circle(self, f, z, x0, y0, r, evaluation: Evaluation):
         "ContourIntegrate[f_, {z_Symbol, Circle[{x0_, y0_}, r_]}]"
@@ -2646,7 +2648,9 @@ class PadeApproximant(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "rational Pade approximant [m/n] about a point"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 2
+    summary_text = "computes the rational Pade approximant [m/n] about a point"
 
     def eval_mn(self, expr, x, x0, m: Integer, n: Integer, evaluation: Evaluation):
         "PadeApproximant[expr_, {x_Symbol, x0_, {m_Integer, n_Integer}}]"
@@ -2683,7 +2687,9 @@ class Residue(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "Cauchy-Lagrange residue at a pole on P^1(C)"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 2
+    summary_text = "finds the Cauchy-Lagrange residue at a pole on P^1(C)"
 
     def eval(self, expr, z, z0, evaluation: Evaluation):
         "Residue[expr_, {z_Symbol, z0_}]"
@@ -2717,7 +2723,9 @@ class TrigReduce(Builtin):
     """
 
     attributes = A_LISTABLE | A_PROTECTED
-    summary_text = "projective trigonometric power and product reduction"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "reduces trigonometric powers and products"
 
     def eval(self, expr, evaluation: Evaluation):
         "TrigReduce[expr_]"
@@ -2748,7 +2756,9 @@ class TrigExpand(Builtin):
     """
 
     attributes = A_LISTABLE | A_PROTECTED
-    summary_text = "expand trigonometric functions of multiple angles and sums"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "expands trigonometric functions of multiple angles and sums"
 
     def eval(self, expr, evaluation: Evaluation):
         "TrigExpand[expr_]"
@@ -2776,7 +2786,9 @@ class TrigFactor(Builtin):
     """
 
     attributes = A_LISTABLE | A_PROTECTED
-    summary_text = "factor trigonometric expressions into products"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "factors trigonometric expressions into products"
 
     def eval(self, expr, evaluation: Evaluation):
         "TrigFactor[expr_]"
@@ -2804,7 +2816,9 @@ class TrigToExp(Builtin):
     """
 
     attributes = A_LISTABLE | A_PROTECTED
-    summary_text = "convert trigonometric functions to exponentials"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "converts trigonometric functions to exponentials"
 
     def eval(self, expr, evaluation: Evaluation):
         "TrigToExp[expr_]"
@@ -2831,7 +2845,9 @@ class ExpToTrig(Builtin):
     """
 
     attributes = A_LISTABLE | A_PROTECTED
-    summary_text = "convert exponentials to trigonometric and hyperbolic functions"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "converts exponentials to trigonometric and hyperbolic functions"
 
     def eval(self, expr, evaluation: Evaluation):
         "ExpToTrig[expr_]"
@@ -2861,7 +2877,9 @@ class LaplaceTransform(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "Laplace transform into the complex frequency plane"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 3
+    summary_text = "computes the Laplace transform into the complex frequency plane"
 
     def eval(self, f, t, s, evaluation: Evaluation):
         "LaplaceTransform[f_, t_Symbol, s_Symbol]"
@@ -2895,7 +2913,9 @@ class InverseLaplaceTransform(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "inverse Laplace transform and Riesz-Dunford time-evolution operator"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 3
+    summary_text = "computes the inverse Laplace transform and Riesz-Dunford time-evolution operator"
 
     def eval(self, F, s, t, evaluation: Evaluation):
         "InverseLaplaceTransform[F_, s_Symbol, t_Symbol]"
@@ -2925,7 +2945,9 @@ class StieltjesPadeResolvent(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "Stieltjes-Pade projective resolvent G_N(z) of a Hilbert-space operator from its moments"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 2
+    summary_text = "constructs the Stieltjes-Pade projective resolvent G_N(z) of a Hilbert-space operator from its moments"
 
     def eval(self, moments: ListExpression, z, evaluation: Evaluation):
         "StieltjesPadeResolvent[moments_List, z_Symbol]"
@@ -2970,7 +2992,9 @@ class ProjectiveConstant(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "non-circular pure-rational projective evaluator for fundamental mathematical constants"
+    eval_error = Builtin.generic_argument_error
+    expected_args = (1, 2)
+    summary_text = "evaluates fundamental mathematical constants via non-circular pure-rational projective descent"
 
     @staticmethod
     def _extract_name(name_expr) -> Optional[str]:
@@ -3026,7 +3050,9 @@ class ProjectiveRingPoint(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "exact projective ring Z_{2^m} -> S^1(Q) unit-circle parameterization, Gray character, and Wronskian"
+    eval_error = Builtin.generic_argument_error
+    expected_args = (2, 3)
+    summary_text = "computes exact projective ring Z_{2^m} -> S^1(Q) unit-circle points, Gray characters, and Wronskians"
 
     def eval_default(self, m: Integer, phi: Integer, evaluation: Evaluation):
         "ProjectiveRingPoint[m_Integer, phi_Integer]"
@@ -3065,7 +3091,9 @@ class ProjectiveQuadraticSum(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "exact N-dimensional quadratic oscillating sum over (Z_{2^m})^N in Z[i]"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 2
+    summary_text = "computes the exact N-dimensional quadratic oscillating sum over (Z_{2^m})^N in Z[i]"
 
     def eval(self, m: Integer, ndim: Integer, evaluation: Evaluation):
         "ProjectiveQuadraticSum[m_Integer, ndim_Integer]"

@@ -17,6 +17,7 @@ Implements:
 from __future__ import annotations
 
 from typing import Optional, Tuple
+
 import sympy as sp
 
 
@@ -746,9 +747,9 @@ def eval_stieltjes_pade_resolvent(
 # 10. Non-circular Pure-Rational Projective Mathematical Constants (0 mpmath)
 # ---------------------------------------------------------------------------
 
+import math as _pymath
 from decimal import Decimal, localcontext
 from fractions import Fraction
-import math as _pymath
 
 
 def _heron_sqrt_decimal(x_val: Decimal | int | Fraction, digits: int = 50) -> Decimal:
