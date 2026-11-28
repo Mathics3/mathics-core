@@ -77,9 +77,7 @@ def hermite_reduce_sympy(
 
         hermite_acc = sp.together(hermite_acc + b_expr / (v_m ** (max_m - 1)))
         a_cur = sp.expand((1 - max_m) * c_expr - u_other * sp.diff(b_expr, var))
-        mult_map[max_m - 1] = sp.expand(
-            mult_map.get(max_m - 1, sp.Integer(1)) * v_m
-        )
+        mult_map[max_m - 1] = sp.expand(mult_map.get(max_m - 1, sp.Integer(1)) * v_m)
         max_m -= 1
         while max_m > 1 and max_m not in mult_map:
             max_m -= 1
@@ -233,11 +231,7 @@ def integrate_fractional_trig_projective(
     """
     if not isinstance(variable, sp.Symbol) or expression.free_symbols - {variable}:
         return None
-    trigs = [
-        term
-        for term in expression.atoms(sp.tan, sp.cot)
-        if term.has(variable)
-    ]
+    trigs = [term for term in expression.atoms(sp.tan, sp.cot) if term.has(variable)]
     if len(trigs) != 1:
         return None
     trig = trigs[0]
@@ -276,7 +270,12 @@ def integrate_fractional_trig_projective(
         return None
     sign = 1 if trig.func == sp.tan else -1
     rat_integrand = sp.cancel(
-        root_sign * sign * q * (t ** (q - 1)) * transformed / (slope * (1 + t ** (2 * q)))
+        root_sign
+        * sign
+        * q
+        * (t ** (q - 1))
+        * transformed
+        / (slope * (1 + t ** (2 * q)))
     )
     prim_t = integrate_rational_projective(rat_integrand, t)
     if prim_t is None:
@@ -536,7 +535,9 @@ def eval_exp_to_trig_projective(f_sympy: sp.Expr) -> Optional[sp.Expr]:
         return None
 
 
-def eval_dyadic_pi_cos_sin(p_num: int, two_pow_q: int) -> Optional[Tuple[sp.Expr, sp.Expr]]:
+def eval_dyadic_pi_cos_sin(
+    p_num: int, two_pow_q: int
+) -> Optional[Tuple[sp.Expr, sp.Expr]]:
     """Compute exact nested-radical values (Cos[p*Pi / 2^k], Sin[p*Pi / 2^k]) for any dyadic denominator 2^k >= 8
     via the projective half-angle recursion over Q(sqrt(2)):
         cos(theta / 2) = sqrt((1 + cos(theta)) / 2),
@@ -781,7 +782,9 @@ def _heron_sqrt_decimal(x_val: Decimal | int | Fraction, digits: int = 50) -> De
         return +r
 
 
-def _projective_atan_decimal(t_val: Decimal | int | Fraction, digits: int = 50) -> Decimal:
+def _projective_atan_decimal(
+    t_val: Decimal | int | Fraction, digits: int = 50
+) -> Decimal:
     """Compute arctan(t) on R via projective half-angle descent + diagonal (5, 5) Cayley-Pade."""
     work_prec = digits + 25
     with localcontext() as ctx:
@@ -809,7 +812,9 @@ def _projective_atan_decimal(t_val: Decimal | int | Fraction, digits: int = 50) 
         return +res
 
 
-def _projective_log_positive_decimal(x_val: Decimal | int | Fraction, digits: int = 50) -> Decimal:
+def _projective_log_positive_decimal(
+    x_val: Decimal | int | Fraction, digits: int = 50
+) -> Decimal:
     """Compute Log_P(x) for x > 0 via Heron square-root descent + Cayley map w=(z-1)/(z+1) + Pade (5, 5)."""
     work_prec = digits + 25
     with localcontext() as ctx:
@@ -926,7 +931,7 @@ def projective_gamma_quarter_decimal(digits: int = 50) -> Decimal:
 
 def projective_catalan_G_decimal(digits: int = 50) -> Decimal:
     """Catalan's constant G via Ramanujan's projective identity over Q(sqrt(3)) (d = 4):
-        G = (pi / 8) * Log_P(2 + sqrt(3)) + (3 / 8) * sum_{k=0}^oo (k!)^2 / ((2k+1)! * (2k+1)).
+    G = (pi / 8) * Log_P(2 + sqrt(3)) + (3 / 8) * sum_{k=0}^oo (k!)^2 / ((2k+1)! * (2k+1)).
     """
     work_prec = digits + 25
     with localcontext() as ctx:
@@ -1125,7 +1130,3 @@ def eval_projective_isotropic_stencil(d: int) -> Optional[list[list[int]]]:
                     vectors.append(vec)
     vectors.sort()
     return vectors
-
-
-
-

@@ -639,7 +639,11 @@ class Cos(MPMathFunction):
 
         if isinstance(sympy_expr, sp.cos):
             ratio = sp.simplify(sympy_expr.args[0] / sp.pi)
-            if isinstance(ratio, sp.Rational) and ratio.q >= 16 and (int(ratio.q) & (int(ratio.q) - 1)) == 0:
+            if (
+                isinstance(ratio, sp.Rational)
+                and ratio.q >= 16
+                and (int(ratio.q) & (int(ratio.q) - 1)) == 0
+            ):
                 pair = eval_dyadic_pi_cos_sin(int(ratio.p), int(ratio.q))
                 if pair is not None:
                     return pair[0]
@@ -880,7 +884,11 @@ class Sin(MPMathFunction):
 
         if isinstance(sympy_expr, sp.sin):
             ratio = sp.simplify(sympy_expr.args[0] / sp.pi)
-            if isinstance(ratio, sp.Rational) and ratio.q >= 16 and (int(ratio.q) & (int(ratio.q) - 1)) == 0:
+            if (
+                isinstance(ratio, sp.Rational)
+                and ratio.q >= 16
+                and (int(ratio.q) & (int(ratio.q) - 1)) == 0
+            ):
                 pair = eval_dyadic_pi_cos_sin(int(ratio.p), int(ratio.q))
                 if pair is not None:
                     return pair[1]
@@ -932,7 +940,11 @@ class Tan(MPMathFunction):
 
         if isinstance(sympy_expr, sp.tan):
             ratio = sp.simplify(sympy_expr.args[0] / sp.pi)
-            if isinstance(ratio, sp.Rational) and ratio.q >= 16 and (int(ratio.q) & (int(ratio.q) - 1)) == 0:
+            if (
+                isinstance(ratio, sp.Rational)
+                and ratio.q >= 16
+                and (int(ratio.q) & (int(ratio.q) - 1)) == 0
+            ):
                 pair = eval_dyadic_pi_cos_sin(int(ratio.p), int(ratio.q))
                 if pair is not None and pair[0] != 0:
                     return sp.simplify(pair[1] / pair[0])

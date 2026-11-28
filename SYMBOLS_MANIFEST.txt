@@ -273,6 +273,7 @@ System`Context
 System`Contexts
 System`Continue
 System`ContinuedFraction
+System`ContourIntegrate
 System`Convert`B64Dump`B64Decode
 System`Convert`B64Dump`B64Encode
 System`CoprimeQ
@@ -432,6 +433,7 @@ System`Exit
 System`Exp
 System`ExpIntegralE
 System`ExpIntegralEi
+System`ExpToTrig
 System`Expand
 System`ExpandAll
 System`ExpandDenominator
@@ -627,6 +629,7 @@ System`InverseErf
 System`InverseErfc
 System`InverseGudermannian
 System`InverseHaversine
+System`InverseLaplaceTransform
 System`InvisiblePostfixScriptBase
 System`InvisiblePrefixScriptBase
 System`JaccardDissimilarity
@@ -653,6 +656,7 @@ System`LCM
 System`LUVColor
 System`LaguerreL
 System`LambertW
+System`LaplaceTransform
 System`Large
 System`Last
 System`LeafCount
@@ -897,6 +901,7 @@ System`Overflow
 System`OwnValues
 System`PadLeft
 System`PadRight
+System`PadeApproximant
 System`Pane
 System`PaneBox
 System`ParametricPlot
@@ -970,6 +975,11 @@ System`Private`$ContextStack
 System`Product
 System`ProductLog
 System`Projection
+System`ProjectiveConstant
+System`ProjectiveContourWinding
+System`ProjectiveIsotropicStencil
+System`ProjectiveQuadraticSum
+System`ProjectiveRingPoint
 System`Proportion
 System`Proportional
 System`Protect
@@ -1042,6 +1052,7 @@ System`ReplaceList
 System`ReplacePart
 System`ReplaceRepeated
 System`ResetDirectory
+System`Residue
 System`Rest
 System`Return
 System`Reverse
@@ -1166,6 +1177,7 @@ System`Star
 System`StartOfLine
 System`StartOfString
 System`StieltjesGamma
+System`StieltjesPadeResolvent
 System`StirlingS1
 System`StirlingS2
 System`StreamPosition
@@ -1285,6 +1297,10 @@ System`TransformationFunction
 System`TranslationTransform
 System`Transliterate
 System`Transpose
+System`TrigExpand
+System`TrigFactor
+System`TrigReduce
+System`TrigToExp
 System`True
 System`TrueQ
 System`Tube

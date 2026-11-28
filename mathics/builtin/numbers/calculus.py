@@ -3159,7 +3159,3 @@ class ProjectiveIsotropicStencil(Builtin):
         return ListExpression(
             *(ListExpression(*(Integer(coord) for coord in v)) for v in vecs)
         )
-
-
-
-
