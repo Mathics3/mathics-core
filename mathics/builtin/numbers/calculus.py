@@ -3117,7 +3117,9 @@ class ProjectiveContourWinding(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "exact cohomological contour winding index on Z_{2^m}"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 2
+    summary_text = "computes the exact cohomological contour winding index on Z_{2^m}"
 
     def eval(self, m: Integer, phases: ListExpression, evaluation: Evaluation):
         "ProjectiveContourWinding[m_Integer, phases_List]"
@@ -3149,7 +3151,9 @@ class ProjectiveIsotropicStencil(Builtin):
     """
 
     attributes = A_PROTECTED | A_READ_PROTECTED
-    summary_text = "O(d^2) isotropic d-dimensional stencil O_2(d) with second-moment tensor 4(d-1)I_d"
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "returns the O(d^2) isotropic d-dimensional stencil O_2(d) with second-moment tensor 4(d-1)I_d"
 
     def eval(self, d: Integer, evaluation: Evaluation):
         "ProjectiveIsotropicStencil[d_Integer]"
