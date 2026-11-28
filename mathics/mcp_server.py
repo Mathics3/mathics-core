@@ -260,6 +260,7 @@ class MathicsMCPServer:
             if res_str.startswith("ContourIntegrate["):
                 # Standalone Cauchy residue sum inside |z - center| < radius when native ContourIntegrate is absent
                 import sympy as sp
+
                 from mathics.core.convert.sympy import from_sympy
 
                 var_expr = self.session.evaluate(var)
@@ -301,6 +302,7 @@ class MathicsMCPServer:
             if res_str.startswith("Residue["):
                 # Standalone fallback via SymPy residue (including Infinity = [1:0] on P^1(C))
                 import sympy as sp
+
                 from mathics.core.convert.sympy import from_sympy
 
                 var_expr = self.session.evaluate(var)
@@ -338,6 +340,7 @@ class MathicsMCPServer:
             if res_str.startswith("PadeApproximant["):
                 # Standalone Toeplitz Pade [m/n] solver via SymPy series + LUsolve
                 import sympy as sp
+
                 from mathics.core.convert.sympy import from_sympy
 
                 var_expr = self.session.evaluate(var)

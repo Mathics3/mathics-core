@@ -4,6 +4,7 @@ Unit tests for the Mathics3 Wolfram Language MCP Server (`mathics.mcp_server`).
 """
 
 import json
+
 from mathics.mcp_server import MathicsMCPServer
 
 
