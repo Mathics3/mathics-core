@@ -272,7 +272,12 @@ class MathicsMCPServer:
                     f_sp = f_expr.to_sympy()
                     c_sp = c_expr.to_sympy()
                     r_sp = r_expr.to_sympy()
-                    if None not in (z_sp, f_sp, c_sp, r_sp) and f_sp.is_rational_function(z_sp):
+                    if None not in (
+                        z_sp,
+                        f_sp,
+                        c_sp,
+                        r_sp,
+                    ) and f_sp.is_rational_function(z_sp):
                         r_float = float(sp.N(r_sp))
                         c_complex = complex(sp.N(c_sp))
                         _, den = sp.fraction(sp.cancel(f_sp))
@@ -283,9 +288,13 @@ class MathicsMCPServer:
                                 res_sum += sp.residue(f_sp, z_sp, p_sym)
                         val_sp = sp.simplify(2 * sp.pi * sp.I * res_sum)
                         m_res = from_sympy(val_sp).evaluate(self.session.evaluation)
-                        out["result"] = str(self.session.evaluation.format_output(m_res, format="text"))
+                        out["result"] = str(
+                            self.session.evaluation.format_output(m_res, format="text")
+                        )
                         try:
-                            tex_res = self.session.evaluate_as_in_cli(f"TeXForm[{out['result']}]")
+                            tex_res = self.session.evaluate_as_in_cli(
+                                f"TeXForm[{out['result']}]"
+                            )
                             out["tex"] = tex_res.result
                         except Exception:
                             out["tex"] = None
@@ -313,15 +322,30 @@ class MathicsMCPServer:
                     f_sp = f_expr.to_sympy()
                     p_sp = pole_expr.to_sympy()
                     if None not in (z_sp, f_sp, p_sp):
-                        if p_sp is sp.oo or p_sp is -sp.oo or p_sp is sp.zoo or pole.strip() in ("Infinity", "ComplexInfinity"):
+                        if (
+                            p_sp is sp.oo
+                            or p_sp is -sp.oo
+                            or p_sp is sp.zoo
+                            or pole.strip() in ("Infinity", "ComplexInfinity")
+                        ):
                             w_sp = sp.Dummy("w_inf")
-                            r_sp = sp.simplify(sp.residue((-1 / (w_sp**2)) * f_sp.subs(z_sp, 1 / w_sp), w_sp, 0))
+                            r_sp = sp.simplify(
+                                sp.residue(
+                                    (-1 / (w_sp**2)) * f_sp.subs(z_sp, 1 / w_sp),
+                                    w_sp,
+                                    0,
+                                )
+                            )
                         else:
                             r_sp = sp.simplify(sp.residue(f_sp, z_sp, p_sp))
                         m_res = from_sympy(r_sp).evaluate(self.session.evaluation)
-                        out["result"] = str(self.session.evaluation.format_output(m_res, format="text"))
+                        out["result"] = str(
+                            self.session.evaluation.format_output(m_res, format="text")
+                        )
                         try:
-                            tex_res = self.session.evaluate_as_in_cli(f"TeXForm[{out['result']}]")
+                            tex_res = self.session.evaluate_as_in_cli(
+                                f"TeXForm[{out['result']}]"
+                            )
                             out["tex"] = tex_res.result
                         except Exception:
                             out["tex"] = None
@@ -353,23 +377,37 @@ class MathicsMCPServer:
                     if None not in (x_sp, f_sp, x0_sp):
                         dx = sp.Dummy("dx_pade")
                         order = m + n
-                        ser = sp.series(f_sp.subs(x_sp, x0_sp + dx), dx, 0, order + 1).removeO()
+                        ser = sp.series(
+                            f_sp.subs(x_sp, x0_sp + dx), dx, 0, order + 1
+                        ).removeO()
                         c = [sp.simplify(ser.coeff(dx, k)) for k in range(order + 1)]
                         c[0] = sp.simplify(ser.subs(dx, 0))
                         if n == 0:
-                            pade_sp = sp.expand(sum(c[k] * ((x_sp - x0_sp) ** k) for k in range(m + 1)))
+                            pade_sp = sp.expand(
+                                sum(c[k] * ((x_sp - x0_sp) ** k) for k in range(m + 1))
+                            )
                         else:
                             mat = sp.Matrix(
                                 [
-                                    [c[k - j] if (k - j) >= 0 else sp.Integer(0) for j in range(1, n + 1)]
+                                    [
+                                        c[k - j] if (k - j) >= 0 else sp.Integer(0)
+                                        for j in range(1, n + 1)
+                                    ]
                                     for k in range(m + 1, m + n + 1)
                                 ]
                             )
                             rhs = sp.Matrix([-c[k] for k in range(m + 1, m + n + 1)])
                             b_sol = mat.LUsolve(rhs)
-                            b_coeffs = [sp.Integer(1)] + [sp.simplify(b_sol[j]) for j in range(n)]
+                            b_coeffs = [sp.Integer(1)] + [
+                                sp.simplify(b_sol[j]) for j in range(n)
+                            ]
                             a_coeffs = [
-                                sp.simplify(sum(b_coeffs[j] * c[k - j] for j in range(min(k, n) + 1)))
+                                sp.simplify(
+                                    sum(
+                                        b_coeffs[j] * c[k - j]
+                                        for j in range(min(k, n) + 1)
+                                    )
+                                )
                                 for k in range(m + 1)
                             ]
                             u_var = x_sp - x0_sp
@@ -377,9 +415,13 @@ class MathicsMCPServer:
                             den_sp = sum(b_coeffs[j] * (u_var**j) for j in range(n + 1))
                             pade_sp = sp.cancel(num_sp / den_sp)
                         m_res = from_sympy(pade_sp).evaluate(self.session.evaluation)
-                        out["result"] = str(self.session.evaluation.format_output(m_res, format="text"))
+                        out["result"] = str(
+                            self.session.evaluation.format_output(m_res, format="text")
+                        )
                         try:
-                            tex_res = self.session.evaluate_as_in_cli(f"TeXForm[{out['result']}]")
+                            tex_res = self.session.evaluate_as_in_cli(
+                                f"TeXForm[{out['result']}]"
+                            )
                             out["tex"] = tex_res.result
                         except Exception:
                             out["tex"] = None
@@ -437,7 +479,9 @@ class MathicsMCPServer:
                         "content": [
                             {
                                 "type": "text",
-                                "text": json.dumps(payload, ensure_ascii=False, indent=2),
+                                "text": json.dumps(
+                                    payload, ensure_ascii=False, indent=2
+                                ),
                             }
                         ],
                         "isError": False,
