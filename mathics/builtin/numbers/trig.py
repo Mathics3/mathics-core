@@ -967,8 +967,8 @@ class TrigReduce(Builtin):
 
     <dl>
       <dt>'TrigReduce'[$expr$]
-      <dd>rewrites products and powers of trigonometric functions in $expr$ in terms
-          of trigonometric functions with combined arguments via projective $\\mathbb{P}^1(\\mathbb{C})$
+      <dd>rewrites products and powers of trigonometric functions in $expr$ in terms \\
+          of trigonometric functions with combined arguments via projective $\\mathbb{P}^1(\\mathbb{C})$ \\
           reduction.
     </dl>
 
@@ -1001,7 +1001,7 @@ class TrigExpand(Builtin):
 
     <dl>
       <dt>'TrigExpand'[$expr$]
-      <dd>expands trigonometric functions of sums of angles and multiple angles via
+      <dd>expands trigonometric functions of sums of angles and multiple angles via \\
           projective Chebyshev-Cayley identities.
     </dl>
 
@@ -1034,7 +1034,7 @@ class TrigFactor(Builtin):
 
     <dl>
       <dt>'TrigFactor'[$expr$]
-      <dd>factors trigonometric polynomials and sums into products of trigonometric
+      <dd>factors trigonometric polynomials and sums into products of trigonometric \\
           terms.
     </dl>
 
@@ -1064,7 +1064,7 @@ class TrigToExp(Builtin):
 
     <dl>
       <dt>'TrigToExp'[$expr$]
-      <dd>converts trigonometric and hyperbolic functions in $expr$ to complex
+      <dd>converts trigonometric and hyperbolic functions in $expr$ to complex \\
           exponentials on $\\mathbb{P}^1(\\mathbb{Q}(i))$.
     </dl>
 

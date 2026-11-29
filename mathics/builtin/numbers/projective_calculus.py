@@ -39,8 +39,8 @@ class ContourIntegrate(Builtin):
 
     <dl>
       <dt>'ContourIntegrate'[$f$, {$z$, 'Circle'[{$x_0$, $y_0$}, $r$]}]
-      <dd>computes the closed contour integral of $f$ along the circle $|z - (x_0 + i y_0)| = r$
-          on the Riemann sphere $\\mathbb{P}^1(\\mathbb{C})$ via Ostrowski-Hermite reduction
+      <dd>computes the closed contour integral of $f$ along the circle $|z - (x_0 + i y_0)| = r$ \\
+          on the Riemann sphere $\\mathbb{P}^1(\\mathbb{C})$ via Ostrowski-Hermite reduction \\
           and Cauchy-Lagrange residues over $\\mathbb{Q}(i, \\sqrt{d-1})$.
 
       <dt>'ContourIntegrate'[$f$, {$z$, $z_0$, $r$}]
@@ -135,7 +135,7 @@ class Residue(Builtin):
 
     <dl>
       <dt>'Residue'[$expr$, {$z$, $z_0$}]
-      <dd>finds the residue of $expr$ at the point $z = z_0$ on $\\mathbb{P}^1(\\mathbb{C})$
+      <dd>finds the residue of $expr$ at the point $z = z_0$ on $\\mathbb{P}^1(\\mathbb{C})$ \\
           (including $z_0 = \\infty$).
     </dl>
 
@@ -204,8 +204,8 @@ class InverseLaplaceTransform(Builtin):
 
     <dl>
       <dt>'InverseLaplaceTransform'[$F$, $s$, $t$]
-      <dd>computes the inverse Laplace transform (time-evolution operator)
-          $\\frac{1}{2\\pi i}\\oint_\\gamma F(s) e^{s t}\\,ds$ via projective
+      <dd>computes the inverse Laplace transform (time-evolution operator) \\
+          $\\frac{1}{2\\pi i}\\oint_\\gamma F(s) e^{s t}\\,ds$ via projective \\
           Lagrange residue decomposition over $\\mathbb{Q}(i, \\sqrt{d-1})$.
     </dl>
 
@@ -240,9 +240,9 @@ class StieltjesPadeResolvent(Builtin):
 
     <dl>
       <dt>'StieltjesPadeResolvent'[{$\\mu_0$, $\\mu_1$, ..., $\\mu_{2N-1}$}, $z$]
-      <dd>constructs the exact $[N-1 / N]$ Stieltjes-Pade projective resolvent
-          $G_N(z) = \\langle \\psi_0 \\mid (z I - \\mathcal{L})^{-1} \\mid \\psi_0 \\rangle_{[N-1/N]} = P_{N-1}(z)/Q_N(z)$
-          on $\\mathbb{P}^1(\\mathbb{C})$ from $2N$ power moments $\\mu_k = \\langle \\psi_0 \\mid \\mathcal{L}^k \\mid \\psi_0 \\rangle$
+      <dd>constructs the exact $[N-1 / N]$ Stieltjes-Pade projective resolvent \\
+          $G_N(z) = \\langle \\psi_0 \\mid (z I - \\mathcal{L})^{-1} \\mid \\psi_0 \\rangle_{[N-1/N]} = P_{N-1}(z)/Q_N(z)$ \\
+          on $\\mathbb{P}^1(\\mathbb{C})$ from $2N$ power moments $\\mu_k = \\langle \\psi_0 \\mid \\mathcal{L}^k \\mid \\psi_0 \\rangle$ \\
           of an infinite-dimensional Hilbert-space operator $\\mathcal{L}$.
     </dl>
 
@@ -275,14 +275,14 @@ class ProjectiveConstant(Builtin):
 
     <dl>
       <dt>'ProjectiveConstant'[$name$, $digits$]
-      <dd>computes the fundamental mathematical constant $name$ to $digits$ decimal
-          places using pure-rational non-circular projective algorithms over
-          $\\mathbb{Q}(i, \\sqrt{d-1})$ and $\\mathbb{P}^1(\\mathbb{C})$ (Heron-Newton
-          square-root descent, Cayley-Pade $(5, 5)$ rational approximants, Gauss AGM
-          over $\\mathbb{Q}(\\sqrt{2})$, Ramanujan unit logarithm over $\\mathbb{Q}(\\sqrt{3})$,
-          and Amdeberhan-Zeilberger / Brent-McMillan rational acceleration, with zero
-          floating-point trigonometry or `mpmath` calls).
-          Supported constants: `"Pi"`, `"E"`, `"Log2"`, `"GoldenRatio"`,
+      <dd>computes the fundamental mathematical constant $name$ to $digits$ decimal \\
+          places using pure-rational non-circular projective algorithms over \\
+          $\\mathbb{Q}(i, \\sqrt{d-1})$ and $\\mathbb{P}^1(\\mathbb{C})$ (Heron-Newton \\
+          square-root descent, Cayley-Pade $(5, 5)$ rational approximants, Gauss AGM \\
+          over $\\mathbb{Q}(\\sqrt{2})$, Ramanujan unit logarithm over $\\mathbb{Q}(\\sqrt{3})$, \\
+          and Amdeberhan-Zeilberger / Brent-McMillan rational acceleration, with zero \\
+          floating-point trigonometry or `mpmath` calls). \\
+          Supported constants: `"Pi"`, `"E"`, `"Log2"`, `"GoldenRatio"`, \\
           `"Lemniscate"`, `"Gamma14"`, `"Catalan"`, `"Apery"`, `"EulerGamma"`.
 
       <dt>'ProjectiveConstant'[$name$]
@@ -339,13 +339,13 @@ class ProjectiveRingPoint(Builtin):
 
     <dl>
       <dt>'ProjectiveRingPoint'[$m$, $\\phi$]
-      <dd>returns the exact rational unit-circle point $\\{x, y\\} \\in S^1(\\mathbb{Q})$
-          on the projective ring $\\mathbb{Z}_{2^m} \\cong \\mathbb{Z}_4^{\\mathrm{Gray}} \\ltimes \\mathbb{Z}_{2^{m-2}}$
-          satisfying $x^2 + y^2 \\equiv 1\\,$ for any bit-depth $m$ ($m \\ge 3\\,$) and phase $\\phi \\in \\mathbb{Z}$,
+      <dd>returns the exact rational unit-circle point $\\{x, y\\} \\in S^1(\\mathbb{Q})$ \\
+          on the projective ring $\\mathbb{Z}_{2^m} \\cong \\mathbb{Z}_4^{\\mathrm{Gray}} \\ltimes \\mathbb{Z}_{2^{m-2}}$ \\
+          satisfying $x^2 + y^2 \\equiv 1\\,$ for any bit-depth $m$ ($m \\ge 3\\,$) and phase $\\phi \\in \\mathbb{Z}$, \\
           with scale-invariant embedding under $(m, \\phi) \\mapsto (m+1, 2\\phi)$.
 
       <dt>'ProjectiveRingPoint'[$m$, $\\phi$, $prop$]
-      <dd>returns the specified invariant: `"UnitCircle"`, `"Character"` ($\\{C_m(\\phi), S_m(\\phi)\\}$),
+      <dd>returns the specified invariant: `"UnitCircle"`, `"Character"` ($\\{C_m(\\phi), S_m(\\phi)\\}$), \\
           `"PythagoreanTriple"` ($\\{P_x, P_y, P_r\\}$), or `"Wronskian"` ($W_m(\\phi) \\equiv 2^{m-2}$).
     </dl>
 
@@ -390,8 +390,8 @@ class ProjectiveQuadraticSum(Builtin):
 
     <dl>
       <dt>'ProjectiveQuadraticSum'[$m$, $n_{\\mathrm{dim}}$]
-      <dd>computes the exact $n_{\\mathrm{dim}}$-dimensional quadratic oscillating sum
-          $\\sum_{\\mathbf{x} \\in (\\mathbb{Z}_{2^m})^{n_{\\mathrm{dim}}}} (C_m(\\|\\mathbf{x}\\|^2) + i S_m(\\|\\mathbf{x}\\|^2))$
+      <dd>computes the exact $n_{\\mathrm{dim}}$-dimensional quadratic oscillating sum \\
+          $\\sum_{\\mathbf{x} \\in (\\mathbb{Z}_{2^m})^{n_{\\mathrm{dim}}}} (C_m(\\|\\mathbf{x}\\|^2) + i S_m(\\|\\mathbf{x}\\|^2))$ \\
           in $\\mathbb{Z}[i]$ for any bit-depth $m$ ($m \\ge 3\\,$) and dimension $n_{\\mathrm{dim}} \\ge 1$.
     </dl>
 
@@ -421,8 +421,8 @@ class ProjectiveContourWinding(Builtin):
 
     <dl>
       <dt>'ProjectiveContourWinding'[$m$, {$\\phi_1$, $\\phi_2$, ..., $\\phi_k$}]
-      <dd>computes the exact cohomological winding index $-\\sum k_{xy} \\in \\mathbb{Z}$
-          from the Euclidean phase decomposition $d\\phi = 2^m k_{xy} + A_{xy}$ along a closed
+      <dd>computes the exact cohomological winding index $-\\sum k_{xy} \\in \\mathbb{Z}$ \\
+          from the Euclidean phase decomposition $d\\phi = 2^m k_{xy} + A_{xy}$ along a closed \\
           loop on $\\mathbb{Z}_{2^m}$.
     </dl>
 
@@ -454,8 +454,8 @@ class ProjectiveIsotropicStencil(Builtin):
 
     <dl>
       <dt>'ProjectiveIsotropicStencil'[$d$]
-      <dd>returns the $2d(d-1)$ integer displacement vectors of the $d$-dimensional
-          isotropic orbit $O_2(d) = \\{e \\in \\{-1, 0, 1\\}^d : \\|e\\|^2 = 2\\}$
+      <dd>returns the $2d(d-1)$ integer displacement vectors of the $d$-dimensional \\
+          isotropic orbit $O_2(d) = \\{e \\in \\{-1, 0, 1\\}^d : \\|e\\|^2 = 2\\}$ \\
           satisfying $\\sum_{e \\in O_2(d)} e_i e_j = 4(d - 1)\\delta_{ij}$ for any dimension $d$ ($d \\ge 2\\,$).
     </dl>
 
