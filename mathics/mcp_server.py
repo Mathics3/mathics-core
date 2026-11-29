@@ -17,6 +17,7 @@ import sys
 import traceback
 from typing import Any, Dict, Optional
 
+from mathics.core.element import EvalMixin
 from mathics.session import MathicsSession, load_default_settings_files
 from mathics.version import __version__
 
@@ -287,7 +288,12 @@ class MathicsMCPServer:
                             if abs(complex(sp.N(p_sym)) - c_complex) < r_float - 1e-9:
                                 res_sum += sp.residue(f_sp, z_sp, p_sym)
                         val_sp = sp.simplify(2 * sp.pi * sp.I * res_sum)
-                        m_res = self.session.evaluation.evaluate(from_sympy(val_sp))
+                        m_expr = from_sympy(val_sp)
+                        m_res = (
+                            m_expr.evaluate(self.session.evaluation)
+                            if isinstance(m_expr, EvalMixin)
+                            else m_expr
+                        )
                         out["result"] = str(
                             self.session.evaluation.format_output(m_res, format="text")
                         )
@@ -338,7 +344,12 @@ class MathicsMCPServer:
                             )
                         else:
                             r_sp = sp.simplify(sp.residue(f_sp, z_sp, p_sp))
-                        m_res = self.session.evaluation.evaluate(from_sympy(r_sp))
+                        m_expr = from_sympy(r_sp)
+                        m_res = (
+                            m_expr.evaluate(self.session.evaluation)
+                            if isinstance(m_expr, EvalMixin)
+                            else m_expr
+                        )
                         out["result"] = str(
                             self.session.evaluation.format_output(m_res, format="text")
                         )
@@ -414,7 +425,12 @@ class MathicsMCPServer:
                             num_sp = sum(a_coeffs[k] * (u_var**k) for k in range(m + 1))
                             den_sp = sum(b_coeffs[j] * (u_var**j) for j in range(n + 1))
                             pade_sp = sp.cancel(num_sp / den_sp)
-                        m_res = self.session.evaluation.evaluate(from_sympy(pade_sp))
+                        m_expr = from_sympy(pade_sp)
+                        m_res = (
+                            m_expr.evaluate(self.session.evaluation)
+                            if isinstance(m_expr, EvalMixin)
+                            else m_expr
+                        )
                         out["result"] = str(
                             self.session.evaluation.format_output(m_res, format="text")
                         )
