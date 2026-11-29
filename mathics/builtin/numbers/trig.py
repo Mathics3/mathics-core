@@ -1039,7 +1039,7 @@ class TrigFactor(Builtin):
     </dl>
 
     >> TrigFactor[Sin[x]^2 - Cos[x]^2]
-     = -(Cos[x] - Sin[x]) (Cos[x] + Sin[x])
+     = (-Cos[x] + Sin[x]) (Cos[x] + Sin[x])
     """
 
     attributes = A_LISTABLE | A_PROTECTED
