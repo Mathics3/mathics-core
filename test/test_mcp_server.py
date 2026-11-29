@@ -124,3 +124,36 @@ def test_mcp_tools_call_calculus_and_arbitrary_precision() -> None:
     assert pade_resp is not None
     pade_payload = json.loads(pade_resp["result"]["content"][0]["text"])
     assert pade_payload["result"] == "(12 + 6 x + x ^ 2) / (12 - 6 x + x ^ 2)"
+
+
+def test_mcp_error_semantics_and_notifications() -> None:
+    server = MathicsMCPServer()
+
+    # Valid notification returns None (no response)
+    notif = server.handle_request(
+        {"jsonrpc": "2.0", "method": "notifications/initialized"}
+    )
+    assert notif is None
+
+    # Batch or non-object request returns -32600 Invalid Request
+    batch_resp = server.handle_request([{"jsonrpc": "2.0", "id": 1, "method": "ping"}])
+    assert batch_resp is not None
+    assert batch_resp["error"]["code"] == -32600
+
+    # Negative Pade degree returns sanitized tool error without traceback
+    neg_pade = server.handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 20,
+            "method": "tools/call",
+            "params": {
+                "name": "wolfram_pade_approximant",
+                "arguments": {"expr": "Exp[x]", "m": -1, "n": 2},
+            },
+        }
+    )
+    assert neg_pade is not None
+    assert neg_pade["result"]["isError"] is True
+    err_body = json.loads(neg_pade["result"]["content"][0]["text"])
+    assert "non-negative" in err_body["error"]
+    assert "traceback" not in err_body
