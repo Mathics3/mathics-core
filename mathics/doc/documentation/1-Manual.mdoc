@@ -66,6 +66,7 @@ Outside of the "core" \Mathics3 kernel (which has only a primitive command-line 
   <li>a <url>:Mathics3 module for NLP:https://pypi.org/project/pymathics-natlang/</url> (via <url>:nltk:https://www.nltk.org/</url>, <url>:spacy:https://spacy.io/</url>, and others)
   <li>a <url>:Mathics3 Debugger Module:https://pypi.org/project/Mathics3-trepan/</url> (experimental)
   <li>a <url>:A docker container:https://hub.docker.com/r/mathicsorg/mathics</url> which bundles many of the above
+  <li>a built-in <url>:Model Context Protocol (MCP):https://modelcontextprotocol.io/</url> server ('mathics3-mcp') included directly in 'mathics-core' for AI assistants and LLM agents
 </ul>
 
 We also provide better interaction with other Open-source projects like <url>:PassageMath:https://github.com/passagemath</url> and Open-source tools. For example, we might be able someday to roughly translate fragments into pure SymPy.
@@ -1679,6 +1680,69 @@ Of special note is the last item on the list: right-click to open the MathJax me
 Keyboard command behavior depends on the browser used, the operating system, desktop settings, and customization. We hook into the desktop "Open the current document" and "Save the current document" functions that many desktops provide. For example see: <url>:Finding keyboard shortcuts: https://help.ubuntu.com/community/KeyboardShortcuts#Finding_keyboard_shortcuts</url>
 
 Often, these shortcut keyboard commands are only recognized when a text field has focus; otherwise, the browser might do some browser-specific actions, like setting a bookmark, etc.
+
+</section>
+
+</chapter>
+
+<chapter title="Model Context Protocol (MCP) Server">
+
+\Mathics3 includes a built-in, zero-dependency <url>:Model Context Protocol (MCP):https://modelcontextprotocol.io/</url> server ('mathics3-mcp') implemented using only the Python standard library and \Mathics3\'s core symbolic engine. It enables AI assistants and LLM clients (such as Claude Desktop, Cursor, OpenCode, and VS Code MCP extensions) to evaluate Wolfram Language expressions and exact symbolic calculus over JSON-RPC 2.0 standard input/output ('stdio').
+
+<section title="Launching the MCP Server">
+
+Once 'mathics-core' is installed, the MCP server can be started either via the 'mathics3-mcp' console entry point or via Python\'s '-m' module flag:
+
+<console>
+$ mathics3-mcp
+</console>
+
+or:
+
+<console>
+$ python -m mathics.mcp_server
+</console>
+
+The server automatically detects both newline-delimited JSON-RPC 2.0 messages and binary 'Content-Length' framed messages on 'stdin' and responds using the matching framing mode on 'stdout'.
+
+To register 'mathics3-mcp' in an MCP client configuration file (such as 'claude_desktop_config.json' or 'mcp.json'), add:
+
+<console>
+{
+  "mcpServers": {
+    "mathics3": {
+      "command": "mathics3-mcp",
+      "args": []
+    }
+  }
+}
+</console>
+
+</section>
+
+<section title="Available MCP Tools">
+
+The 'mathics3-mcp' server exposes the following tools in its 'TOOLS_SPEC' catalog:
+
+<dl>
+  <dt>'wolfram_eval'</dt>
+  <dd>Evaluates any Wolfram Language expression ('code') in a persistent 'MathicsSession'. Returns the exact result in 'InputForm', optional 'TeXForm' (LaTeX) rendering ('include_tex', enabled by default), and any printed output or warning messages.</dd>
+
+  <dt>'wolfram_integrate'</dt>
+  <dd>Computes indefinite, definite, or improper integrals for an integrand 'expr' with respect to 'var' (default: 'x'), with optional 'lower' and 'upper' limits and optional arbitrary-precision numeric evaluation ('numeric_precision' decimal digits).</dd>
+
+  <dt>'wolfram_contour_integrate'</dt>
+  <dd>Computes a closed circular contour integral around '|var - center| = radius' on the Riemann sphere via Ostrogradsky-Hermite reduction and Cauchy-Lagrange residues ('expr', 'var', 'center', 'radius').</dd>
+
+  <dt>'wolfram_residue'</dt>
+  <dd>Computes the Cauchy-Lagrange residue 'Residue[expr, {var, pole}]' at any finite complex pole or at 'Infinity'.</dd>
+
+  <dt>'wolfram_pade_approximant'</dt>
+  <dd>Computes the exact rational Padé approximant of degree '[m/n]' for 'expr' with respect to 'var' about expansion point 'x0' ('m >= 0', 'n >= 0').</dd>
+
+  <dt>'wolfram_reset_session'</dt>
+  <dd>Resets the persistent \Mathics3 session, clearing all user-defined symbols and rules in 'Global`'.</dd>
+</dl>
 
 </section>
 
