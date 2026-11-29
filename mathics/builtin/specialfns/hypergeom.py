@@ -18,7 +18,6 @@ from mathics.core.attributes import (
 from mathics.core.builtin import MPMathFunction
 from mathics.core.convert.mpmath import from_mpmath
 from mathics.core.evaluation import Evaluation
-from mathics.core.list import ListExpression
 from mathics.core.systemsymbols import SymbolComplexInfinity, SymbolMachinePrecision
 from mathics.eval.specialfns.hypergeom import (
     eval_Hypergeometric1F1,
@@ -27,7 +26,6 @@ from mathics.eval.specialfns.hypergeom import (
     eval_MeijerG,
     eval_N_HypergeometricPQF,
 )
-from mathics.eval.stackframe import get_eval_Expression
 
 
 class Hypergeometric1F1(MPMathFunction):
@@ -63,7 +61,7 @@ class Hypergeometric1F1(MPMathFunction):
      = {{E, 1}, {1, E}}
 
     >> Hypergeometric1F1[1/2, 1, x]
-     = BesselI[0, x / 2] E ^ (x / 2)
+     = E ^ (x / 2) BesselI[0, x / 2]
 
     Evaluate using complex arguments:
     >> Hypergeometric1F1[2 + I, 2, 0.5]
@@ -75,13 +73,13 @@ class Hypergeometric1F1(MPMathFunction):
 
     'Hypergeometric1F1' evaluates to simpler functions for certain parameters:
     >> Hypergeometric1F1[1/2, 1, x]
-     = BesselI[0, x / 2] E ^ (x / 2)
+     = E ^ (x / 2) BesselI[0, x / 2]
 
     >> Hypergeometric1F1[2, 1, x]
-     = (1 + x) E ^ x
+     = E ^ x (1 + x)
 
     >> Hypergeometric1F1[1, 1/2, x]
-     = -Sqrt[x] (-E ^ (-x) / Sqrt[x] - Sqrt[Pi] Erf[Sqrt[x]]) E ^ x
+     = -E ^ x Sqrt[x] (-E ^ (-x) / Sqrt[x] - Sqrt[Pi] Erf[Sqrt[x]])
     """
 
     attributes = A_LISTABLE | A_NUMERIC_FUNCTION | A_PROTECTED
@@ -118,7 +116,7 @@ class Hypergeometric2F1(MPMathFunction):
 
     Evaluate symbolically:
     >> Hypergeometric2F1[2, 3, 4, x]
-     = 6 Log[1 - x] / x ^ 3 + (-6 + 3 x) / (-x ^ 2 + x ^ 3)
+     = (-6 + 3 x) / (-x ^ 2 + x ^ 3) + 6 Log[1 - x] / x ^ 3
 
     Evaluate using complex arguments:
     >> Hypergeometric2F1[2 + I, -I, 3/4, 0.5 - 0.5 I]
@@ -170,7 +168,7 @@ class HypergeometricPFQ(MPMathFunction):
      = -Graphics-
 
     >> HypergeometricPFQ[{1, 1, 2}, {3, 3}, z]
-     = -4 PolyLog[2, z] / z ^ 2 + 4 Log[1 - z] / z ^ 2 - 4 Log[1 - z] / z + 8 / z
+     = 8 / z + 4 Log[1 - z] / z ^ 2 - 4 Log[1 - z] / z - 4 PolyLog[2, z] / z ^ 2
 
     The following special cases are handled:
     >> HypergeometricPFQ[{}, {}, z]
@@ -179,12 +177,12 @@ class HypergeometricPFQ(MPMathFunction):
      = 1
 
      >> HypergeometricPFQ[{1, 1, 3}, {2, 2}, x]
-      = -Log[1 - x] / (2 x) - 1 / (-2 + 2 x)
+      = -1 / (-2 + 2 x) - Log[1 - x] / (2 x)
 
     'HypergeometricPFQ' evaluates to a polynomial if any of the parameters $a_k$ is a non-positive integer:
     ## FIXME: this doesn't match WMA which start out 1 - ...
     >> HypergeometricPFQ[{-2, a}, {b}, x]
-     = (b (1 + b) - 2 a x (1 + b) + a x ^ 2 (1 + a)) / (b (1 + b))
+     = (b (1 + b) - 2 a (1 + b) x + a (1 + a) x ^ 2) / (b (1 + b))
 
     Value at origin:
     >> HypergeometricPFQ[{a1, b2, a3}, {b1, b2, b3}, 0]
@@ -199,16 +197,12 @@ class HypergeometricPFQ(MPMathFunction):
     sympy_name = "hyper"
 
     def eval(self, a, b, z, evaluation: Evaluation):
-        "HypergeometricPFQ[a_, b_, z_]"
-
-        # FIXME: a lot more checking could be done here.
-        if not (isinstance(a, ListExpression)):
-            evaluation.message("HypergeometricPFQ", "hdiv", get_eval_Expression())
+        "HypergeometricPFQ[a_List, b_List, z_]"
 
         return eval_HypergeometricPQF(a, b, z)
 
     def eval_N(self, a, b, z, prec, evaluation: Evaluation):
-        "N[HypergeometricPFQ[a_, b_, z_], prec_]"
+        "N[HypergeometricPFQ[a_List, b_List, z_], prec_]"
         # FIXME: prec is not used. It should be though.
         return eval_N_HypergeometricPQF(a, b, z)
 
