@@ -1009,7 +1009,7 @@ class TrigExpand(Builtin):
      = 2 Cos[x] Sin[x]
 
     >> TrigExpand[Cos[2 x]]
-     = -Sin[x] ^ 2 + Cos[x] ^ 2
+     = -1 + 2 Cos[x] ^ 2
     """
 
     attributes = A_LISTABLE | A_PROTECTED
