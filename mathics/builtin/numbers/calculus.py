@@ -2932,6 +2932,8 @@ class InverseLaplaceTransform(Builtin):
 
 class StieltjesPadeResolvent(Builtin):
     """
+    <url>:Padé approximant:https://en.wikipedia.org/wiki/Pad%C3%A9_approximant</url>
+
     <dl>
       <dt>'StieltjesPadeResolvent'[{$\\mu_0$, $\\mu_1$, ..., $\\mu_{2N-1}$}, $z$]
       <dd>constructs the exact $[N-1 / N]$ Stieltjes-Pade projective resolvent
@@ -2965,6 +2967,8 @@ class StieltjesPadeResolvent(Builtin):
 
 class ProjectiveConstant(Builtin):
     """
+    <url>:Mathematical constants:https://en.wikipedia.org/wiki/List_of_mathematical_constants</url>
+
     <dl>
       <dt>'ProjectiveConstant'[$name$, $digits$]
       <dd>computes the fundamental mathematical constant $name$ to $digits$ decimal
@@ -3012,7 +3016,7 @@ class ProjectiveConstant(Builtin):
         val = eval_projective_constant(key, digits.value)
         if val is None:
             return None
-        return PrecisionReal(val)
+        return PrecisionReal(sympy.Float(str(val), digits.value))
 
     def eval_default(self, name, evaluation: Evaluation):
         "ProjectiveConstant[name_]"
@@ -3022,16 +3026,18 @@ class ProjectiveConstant(Builtin):
         val = eval_projective_constant(key, 50)
         if val is None:
             return None
-        return PrecisionReal(val)
+        return PrecisionReal(sympy.Float(str(val), 50))
 
 
 class ProjectiveRingPoint(Builtin):
     """
+    <url>:Unit circle:https://en.wikipedia.org/wiki/Unit_circle</url>
+
     <dl>
       <dt>'ProjectiveRingPoint'[$m$, $\\phi$]
       <dd>returns the exact rational unit-circle point $\\{x, y\\} \\in S^1(\\mathbb{Q})$
           on the projective ring $\\mathbb{Z}_{2^m} \\cong \\mathbb{Z}_4^{\\mathrm{Gray}} \\ltimes \\mathbb{Z}_{2^{m-2}}$
-          satisfying $x^2 + y^2 \\equiv 1$ for any bit-depth $m \\ge 3$ and phase $\\phi \\in \\mathbb{Z}$,
+          satisfying $x^2 + y^2 \\equiv 1$ for any bit-depth $m$ ($m \\ge 3\\,$) and phase $\\phi \\in \\mathbb{Z}$,
           with scale-invariant embedding under $(m, \\phi) \\mapsto (m+1, 2\\phi)$.
 
       <dt>'ProjectiveRingPoint'[$m$, $\\phi$, $prop$]
@@ -3076,11 +3082,13 @@ class ProjectiveRingPoint(Builtin):
 
 class ProjectiveQuadraticSum(Builtin):
     """
+    <url>:Quadratic Gauss sum:https://en.wikipedia.org/wiki/Quadratic_Gauss_sum</url>
+
     <dl>
       <dt>'ProjectiveQuadraticSum'[$m$, $n_{\\mathrm{dim}}$]
       <dd>computes the exact $n_{\\mathrm{dim}}$-dimensional quadratic oscillating sum
           $\\sum_{\\mathbf{x} \\in (\\mathbb{Z}_{2^m})^{n_{\\mathrm{dim}}}} (C_m(\\|\\mathbf{x}\\|^2) + i S_m(\\|\\mathbf{x}\\|^2))$
-          in $\\mathbb{Z}[i]$ for any bit-depth $m \\ge 3$ and dimension $n_{\\mathrm{dim}} \\ge 1$.
+          in $\\mathbb{Z}[i]$ for any bit-depth $m$ ($m \\ge 3\\,$) and dimension $n_{\\mathrm{dim}} \\ge 1$.
     </dl>
 
     >> ProjectiveQuadraticSum[9, 1]
@@ -3105,6 +3113,8 @@ class ProjectiveQuadraticSum(Builtin):
 
 class ProjectiveContourWinding(Builtin):
     """
+    <url>:Winding number:https://en.wikipedia.org/wiki/Winding_number</url>
+
     <dl>
       <dt>'ProjectiveContourWinding'[$m$, {$\\phi_1$, $\\phi_2$, ..., $\\phi_k$}]
       <dd>computes the exact cohomological winding index $-\\sum k_{xy} \\in \\mathbb{Z}$
@@ -3136,11 +3146,13 @@ class ProjectiveContourWinding(Builtin):
 
 class ProjectiveIsotropicStencil(Builtin):
     """
+    <url>:Cuboctahedron:https://en.wikipedia.org/wiki/Cuboctahedron</url>
+
     <dl>
       <dt>'ProjectiveIsotropicStencil'[$d$]
       <dd>returns the $2d(d-1)$ integer displacement vectors of the $d$-dimensional
           isotropic orbit $O_2(d) = \\{e \\in \\{-1, 0, 1\\}^d : \\|e\\|^2 = 2\\}$
-          satisfying $\\sum_{e \\in O_2(d)} e_i e_j = 4(d - 1)\\delta_{ij}$ for any $d \\ge 2$.
+          satisfying $\\sum_{e \\in O_2(d)} e_i e_j = 4(d - 1)\\delta_{ij}$ for any dimension $d$ ($d \\ge 2\\,$).
     </dl>
 
     >> Length[ProjectiveIsotropicStencil[3]]
