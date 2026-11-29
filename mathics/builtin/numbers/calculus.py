@@ -2711,7 +2711,7 @@ class TrigReduce(Builtin):
     <dl>
       <dt>'TrigReduce'[$expr$]
       <dd>rewrites products and powers of trigonometric functions in $expr$ in terms
-          of trigonometric functions with combined arguments via projective $\\mathbb{P}^1$
+          of trigonometric functions with combined arguments via projective $\\mathbb{P}^1(\\mathbb{C})$
           reduction.
     </dl>
 
@@ -3037,7 +3037,7 @@ class ProjectiveRingPoint(Builtin):
       <dt>'ProjectiveRingPoint'[$m$, $\\phi$]
       <dd>returns the exact rational unit-circle point $\\{x, y\\} \\in S^1(\\mathbb{Q})$
           on the projective ring $\\mathbb{Z}_{2^m} \\cong \\mathbb{Z}_4^{\\mathrm{Gray}} \\ltimes \\mathbb{Z}_{2^{m-2}}$
-          satisfying $x^2 + y^2 \\equiv 1$ for any bit-depth $m$ ($m \\ge 3\\,$) and phase $\\phi \\in \\mathbb{Z}$,
+          satisfying $x^2 + y^2 \\equiv 1\\,$ for any bit-depth $m$ ($m \\ge 3\\,$) and phase $\\phi \\in \\mathbb{Z}$,
           with scale-invariant embedding under $(m, \\phi) \\mapsto (m+1, 2\\phi)$.
 
       <dt>'ProjectiveRingPoint'[$m$, $\\phi$, $prop$]
