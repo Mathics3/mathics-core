@@ -15,8 +15,11 @@ from itertools import chain
 import mpmath
 
 from mathics.core.atoms import Integer, Integer0, IntegerM1, Real
+from mathics.core.attributes import A_LISTABLE, A_PROTECTED
 from mathics.core.builtin import Builtin, MPMathFunction
 from mathics.core.convert.python import from_python
+from mathics.core.convert.sympy import from_sympy
+from mathics.core.evaluation import Evaluation
 from mathics.core.exceptions import IllegalStepSpecification
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
@@ -29,7 +32,14 @@ from mathics.core.systemsymbols import (
     SymbolCos,
     SymbolSin,
 )
-from mathics.eval.numbers.calculus.projective_integrator import eval_dyadic_pi_cos_sin
+from mathics.eval.numbers.calculus.projective_integrator import (
+    eval_dyadic_pi_cos_sin,
+    eval_exp_to_trig_projective,
+    eval_trig_expand_projective,
+    eval_trig_factor_projective,
+    eval_trig_reduce_projective,
+    eval_trig_to_exp_projective,
+)
 
 
 class Fold:
@@ -949,3 +959,159 @@ class Tan(MPMathFunction):
                 if pair is not None and pair[0] != 0:
                     return sp.simplify(pair[1] / pair[0])
         return sympy_expr
+
+
+class TrigReduce(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/TrigReduce.html</url>
+
+    <dl>
+      <dt>'TrigReduce'[$expr$]
+      <dd>rewrites products and powers of trigonometric functions in $expr$ in terms
+          of trigonometric functions with combined arguments via projective $\\mathbb{P}^1(\\mathbb{C})$
+          reduction.
+    </dl>
+
+    >> TrigReduce[Sin[3 x] - (3 Sin[x] - 4 Sin[x]^3)]
+     = 0
+
+    >> TrigReduce[2 Sin[x] Cos[x]]
+     = Sin[2 x]
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "reduces trigonometric powers and products"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "TrigReduce[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_trig_reduce_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)
+
+
+class TrigExpand(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/TrigExpand.html</url>
+
+    <dl>
+      <dt>'TrigExpand'[$expr$]
+      <dd>expands trigonometric functions of sums of angles and multiple angles via
+          projective Chebyshev-Cayley identities.
+    </dl>
+
+    >> TrigExpand[Sin[2 x]]
+     = 2 Cos[x] Sin[x]
+
+    >> TrigExpand[Cos[2 x]]
+     = -Sin[x] ^ 2 + Cos[x] ^ 2
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "expands trigonometric functions of multiple angles and sums"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "TrigExpand[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_trig_expand_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)
+
+
+class TrigFactor(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/TrigFactor.html</url>
+
+    <dl>
+      <dt>'TrigFactor'[$expr$]
+      <dd>factors trigonometric polynomials and sums into products of trigonometric
+          terms.
+    </dl>
+
+    >> TrigFactor[Sin[x]^2 - Cos[x]^2]
+     = -(Cos[x] - Sin[x]) (Cos[x] + Sin[x])
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "factors trigonometric expressions into products"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "TrigFactor[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_trig_factor_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)
+
+
+class TrigToExp(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/TrigToExp.html</url>
+
+    <dl>
+      <dt>'TrigToExp'[$expr$]
+      <dd>converts trigonometric and hyperbolic functions in $expr$ to complex
+          exponentials on $\\mathbb{P}^1(\\mathbb{Q}(i))$.
+    </dl>
+
+    >> TrigToExp[Cos[x]]
+     = E ^ (-I x) / 2 + E ^ (I x) / 2
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "converts trigonometric functions to exponentials"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "TrigToExp[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_trig_to_exp_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)
+
+
+class ExpToTrig(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/ExpToTrig.html</url>
+
+    <dl>
+      <dt>'ExpToTrig'[$expr$]
+      <dd>converts exponentials in $expr$ to trigonometric and hyperbolic functions.
+    </dl>
+
+    >> ExpToTrig[Exp[I x] + Exp[-I x]]
+     = 2 Cos[x]
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "converts exponentials to trigonometric and hyperbolic functions"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "ExpToTrig[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_exp_to_trig_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)
