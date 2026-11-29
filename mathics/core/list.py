@@ -1,14 +1,13 @@
-# -*- coding: utf-8 -*-
 """
 Module containing ListExpression
 """
 
 import reprlib
-from typing import Any, Optional, Tuple
+from typing import Any
 
 from mathics.core.element import ElementsProperties
 from mathics.core.evaluation import Evaluation
-from mathics.core.expression import Expression
+from mathics.core.expression import Expression, ExpressionCache
 from mathics.core.symbols import EvalMixin, Symbol, SymbolList
 from mathics.core.systemsymbols import SymbolUnevaluated
 
@@ -30,13 +29,13 @@ class ListExpression(Expression):
     """
 
     _is_literal: bool
-    _sympy: Optional[Any]
+    _sympy: Any | None
 
     def __init__(
         self,
         *elements,
-        elements_properties: Optional[ElementsProperties] = None,
-        literal_values: Optional[tuple] = None,
+        elements_properties: ElementsProperties | None = None,
+        literal_values: tuple | None = None,
     ):
         self.options = None
         self.pattern_sequence = False
@@ -106,13 +105,14 @@ class ListExpression(Expression):
         # Make tuple self._elements mutable by turning it into a list.
         elements = list(self._elements)
         for index, element in enumerate(self._elements):
-            if not element.has_form(SymbolUnevaluated, 1):
-                if isinstance(element, EvalMixin):
-                    new_value = element.evaluate(evaluation)
-                    # We need id() because != by itself is too permissive
-                    if new_value is not None and id(element) != id(new_value):
-                        elements_changed = True
-                        elements[index] = new_value
+            if not element.has_form(SymbolUnevaluated, 1) and isinstance(
+                element, EvalMixin
+            ):
+                new_value = element.evaluate(evaluation)
+                # We need id() because != by itself is too permissive
+                if new_value is not None and id(element) != id(new_value):
+                    elements_changed = True
+                    elements[index] = new_value
 
         if not elements_changed:
             return self
@@ -120,6 +120,60 @@ class ListExpression(Expression):
         new_list = ListExpression(*elements)
         new_list._build_elements_properties()
         return new_list
+
+    def set_element(self, index: int, value):
+        """
+        Update element[i] with value. Whether the list is literal, its
+        Python value and its elements properties are updated from the old
+        ones and the new element, without going over all the elements: a
+        loop such as p[[i]] = p[[j]] on a long list does this at each step.
+        """
+        was_literal = self._is_literal
+        properties = self.elements_properties
+        cache = self._cache
+        super().set_element(index, value)
+        if (
+            cache is not None
+            and cache.symbols is not None
+            and cache.sequences is not None
+        ):
+            # The symbols of the old element are kept: a set that has more
+            # symbols than the list only costs a check. There is no
+            # timestamp: the list has changed.
+            symbols = set(cache.symbols)
+            sequences = [i for i in cache.sequences if i != index]
+            if isinstance(value, Expression):
+                value_symbols = value._rebuild_cache().symbols
+                symbols.update(value_symbols)
+                if "System`Sequence" in value_symbols:
+                    sequences = sorted(sequences + [index])
+            elif isinstance(value, Symbol):
+                symbols.add(value.get_name())
+            self._cache = ExpressionCache(None, symbols, sequences)
+        if not value.is_literal:
+            self._is_literal = False
+            self.value = None
+        elif was_literal:
+            values = list(self.value or ())
+            values[index] = value.value
+            self.value = tuple(values)
+        else:
+            # The element replaced may have been the only one not literal.
+            self.value = (
+                tuple(vals)
+                if len(vals := [e.value for e in self._elements if hasattr(e, "value")])
+                == len(self._elements)
+                else None
+            )
+        if properties is not None:
+            # False is always safe for a property: it only means "not known".
+            self.elements_properties = ElementsProperties(
+                elements_fully_evaluated=properties.elements_fully_evaluated
+                and value.is_literal,
+                is_flat=properties.is_flat and not isinstance(value, Expression),
+                is_ordered=False,
+                is_uniform=False,
+            )
 
     @property
     def is_literal(self) -> bool:
@@ -131,7 +185,7 @@ class ListExpression(Expression):
         """
         return self._is_literal
 
-    def rewrite_apply_eval_step(self, evaluation) -> Tuple[Expression, bool]:
+    def rewrite_apply_eval_step(self, evaluation) -> tuple[Expression, bool]:
         """
         Perform a single rewrite/apply/eval step of the bigger
         Expression.evaluate() process.
@@ -154,7 +208,18 @@ class ListExpression(Expression):
             self._build_elements_properties()
         assert self.elements_properties is not None
         if not self.elements_properties.elements_fully_evaluated:
-            new = self.shallow_copy().evaluate_elements(evaluation)
+            copy = self.shallow_copy()
+            new = copy.evaluate_elements(evaluation)
+            # As Expression does after evaluating its elements: until a
+            # symbol in the list changes, evaluate() need not go over the
+            # elements again. Without this, a list such as a graph's edges
+            # {{{1, 2}, EdgeWeight -> 0.5}, ...} was evaluated element by
+            # element at every read of the variable holding it.
+            new._timestamp_cache(evaluation)
+            if new is copy:
+                # No element changed: this list, e.g. the value stored in a
+                # variable, is as evaluated as its copy.
+                self._cache = new._cache
             return new, False
         return self, False
 
@@ -168,12 +233,23 @@ class ListExpression(Expression):
 
     def shallow_copy(self) -> "ListExpression":
         """
-        For an Expression this does something with its cache.
-        Here this does not need that complication.
+        A copy that shares the elements, and what is known about them:
+        their properties and the cache, with the time of the last
+        evaluation, as Expression.shallow_copy does.
         """
-        return ListExpression(
-            *self._elements, elements_properties=self.elements_properties
+        # As in Expression.shallow_copy: work out the elements' properties
+        # once on the original rather than on every copy of it.
+        if self.elements_properties is None:
+            self._build_elements_properties()
+        expr = ListExpression(
+            *self._elements,
+            elements_properties=self.elements_properties,
+            literal_values=self.value if self._is_literal else None,
         )
+        # Built once on the original and shared, as in Expression.shallow_copy:
+        # otherwise each copy (each read of a variable) builds it again.
+        expr._cache = self._rebuild_cache()
+        return expr
 
     def copy(self, reevaluate=False) -> "Expression":
         expr = ListExpression(self._head.copy(reevaluate))
