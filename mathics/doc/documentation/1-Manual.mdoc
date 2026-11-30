@@ -1594,6 +1594,8 @@ Assuming you are running locally or on a host called 'localhost' using the defau
   </ul>
   <dt><url>http://localhost:8000/doc</url>
   <dd>An online formatted version of the documentation, which includes this text. You can see this as a right-side frame of the main page when clicking "?" in the upper-right corner.
+  <dt><url>http://localhost:8000/ajax/completions/</url>
+  <dd>A JSON endpoint returning built-in 'System`' symbols, loaded \Mathics3 extension symbols, session-defined 'Global`' symbols, call signatures, and summary documentation used by the interactive autocompletion and signature help engine.
 </dl>
 </section>
 <section title="Saving, Loading, and Deleting Worksheets">
@@ -1670,6 +1672,18 @@ There are some keyboard commands you can use in the Django-based Web interface o
   <dt>'Ctrl+O'</dt>
   <dd>Open worksheet</dd>
 
+  <dt>'Tab' or 'Return' (when completion menu is open)</dt>
+  <dd>Inserts the highlighted completion candidate. If the symbol has function call signatures, 'Func[]' is inserted with the cursor positioned inside the brackets. When the popup is not open, pressing 'Tab' after a symbol prefix opens the completion menu (or completes immediately if there is a single match).</dd>
+
+  <dt>'Ctrl+Space'</dt>
+  <dd>Opens the interactive autocompletion menu at the current cursor position.</dd>
+
+  <dt>'Up' / 'Down' (when completion menu is open)</dt>
+  <dd>Navigates through the list of matching symbol and function completions.</dd>
+
+  <dt>'Esc'</dt>
+  <dd>Dismisses the autocompletion popup and signature help tooltip.</dd>
+
   <dt>'Right-click' on MathML output</dt>
   <dd>Opens MathJax Menu</dd>
 </dl>
@@ -1679,6 +1693,30 @@ Of special note is the last item on the list: right-click to open the MathJax me
 Keyboard command behavior depends on the browser used, the operating system, desktop settings, and customization. We hook into the desktop "Open the current document" and "Save the current document" functions that many desktops provide. For example see: <url>:Finding keyboard shortcuts: https://help.ubuntu.com/community/KeyboardShortcuts#Finding_keyboard_shortcuts</url>
 
 Often, these shortcut keyboard commands are only recognized when a text field has focus; otherwise, the browser might do some browser-specific actions, like setting a bookmark, etc.
+
+</section>
+
+<section title="Interactive Autocompletion, Signature Help, and Bracket Closing">
+
+The query input cells in the Django-based Web interface provide live interactive autocompletion (IntelliSense), call-signature tooltips, and automatic bracket closing:
+
+<subsection title="Interactive Autocompletion">
+
+As you type a symbol prefix in an input cell (for example, 'Int'), a popup menu appears anchored below the cursor with matching symbols from 'System`', loaded \Mathics3 modules, and your current session\'s 'Global`' definitions (such as 'Integrate[f_, x_]', 'IntegerQ[expr_]', 'Intersection[list1_, list2_, ...]', and 'Integers'). Each item displays a badge ('fn' for functions or 'sym' for constants and variables), its primary call signature, and a one-line summary description.
+
+</subsection>
+
+<subsection title="Smart Call Insertion and Signature Help">
+
+Navigating with the 'Up'/'Down' arrow keys and pressing 'Tab' or 'Return' (or clicking an entry) inserts the symbol. For functions with call signatures, \Mathics3 automatically inserts the opening and closing square brackets (for example, 'Integrate[]'), places the cursor inside the brackets, and displays a floating <em>Signature Help</em> tooltip above the enclosing '[' showing the function\'s call patterns and parameter descriptions while you type the arguments.
+
+</subsection>
+
+<subsection title="Automatic Bracket Closing and Step-Over">
+
+Typing an opening bracket '[', '{', or '(' in a code cell automatically inserts the matching closing bracket ']', '}', or ')' and keeps the cursor between them (for example, typing 'Sin[' inside 'Integrate[]' produces 'Integrate[Sin[]]' with the cursor inside 'Sin[...]'). Typing the closing bracket ']', '}', or ')' when the cursor is already immediately before it steps over the closing character instead of inserting a duplicate bracket.
+
+</subsection>
 
 </section>
 
