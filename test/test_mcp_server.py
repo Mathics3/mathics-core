@@ -4,8 +4,9 @@ Unit tests for the Mathics3 Wolfram Language MCP Server (`mathics.mcp_server`).
 """
 
 import json
+from pathlib import Path
 
-from mathics.mcp_server import MathicsMCPServer
+from mathics.mcp_server import SERVER_NAME, TOOLS_SPEC, MathicsMCPServer
 
 
 def test_mcp_initialize_and_tools_list() -> None:
@@ -157,3 +158,23 @@ def test_mcp_error_semantics_and_notifications() -> None:
     err_body = json.loads(neg_pade["result"]["content"][0]["text"])
     assert "non-negative" in err_body["error"]
     assert "traceback" not in err_body
+
+
+def test_mcp_tools_spec_documented() -> None:
+    repo_root = Path(__file__).resolve().parent.parent
+    readme_text = (repo_root / "README.rst").read_text(encoding="utf-8")
+    manual_text = (
+        repo_root / "mathics" / "doc" / "documentation" / "1-Manual.mdoc"
+    ).read_text(encoding="utf-8")
+
+    assert SERVER_NAME in readme_text
+    assert SERVER_NAME in manual_text
+
+    for tool in TOOLS_SPEC:
+        tool_name = str(tool["name"])
+        assert (
+            tool_name in readme_text
+        ), f"MCP tool {tool_name!r} missing from README.rst"
+        assert (
+            tool_name in manual_text
+        ), f"MCP tool {tool_name!r} missing from 1-Manual.mdoc"
