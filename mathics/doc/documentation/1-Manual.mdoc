@@ -20,7 +20,7 @@ For implementation details, please refer to the <url>:Developers Guide:https://m
   <li>It is not open source; the source code is not available for study.
   <li>Its development is tightly controlled and centralized, and as such
   <li>hooking into different kinds of open-source packages that have been independently developed is harder and less controllable by developers
-  <li>Because \Wolfram Language has no standard programming definition, implementation details can be sketchy and left vague: the "standard" is however \Mathematica happens to work at the moment.
+  <li>Because \Wolfram Language has no standard programming definition, implementation details can be sketchy and left vague: the "standard" is how ever \Mathematica happens to work at the moment.
 </ul>
 
 Even if you are willing to pay hundreds of dollars for the software, you are limited in seeing what\'s going on "inside" the program if that is your interest.
@@ -44,7 +44,7 @@ Because \Mathics3 is written in Python, it uses Python\'s ecosystem libraries an
 And there are numerous libraries for handling Natural Language, Plotting, Graphics, Internationalization and Unicode (ICU), and so on.
 
 <i>Note added in 2026:</i>
-In retrospect, \Mathics3 has likely influenced several other excellent open-source \Mathematica implementations. And in turn, \Mathics3 has been influenced by these. So even if you don't use \Mathics3 but one of the other great open-source \Mathematica alternatives, chances are you may be using some idea inspired by this code or by an idea from one of the other open source implementations.
+In retrospect, \Mathics3 has likely influenced several other excellent open-source \Mathematica implementations. And in turn, \Mathics3 has been influenced by these. So even if you don't use \Mathics3 but one of the other great open-source \Mathematica alternatives, chances are you may be using some idea inspired by this code or by an idea from one of the other open-source implementations.
 
 </section>
 
@@ -99,7 +99,7 @@ Subsequently, around mid-2020, it was picked up by the current developers, and t
 <section title="What is missing?">
 There are lots of ways in which \Mathics3 could still be improved. <url>:FUTURE.rst: https://github.com/Mathics3/mathics-core/blob/master/FUTURE.rst</url> has the current roadmap.
 
-However, many WMA Built-in functions have not been implemented. To get a list run:
+However, many WMA Built-in functions have not been implemented. To get a list, run:
 
 <console>   git grep -n "# TODO: " mathics/builtin</console>
 
@@ -115,7 +115,7 @@ Although we can always use help in Python programming, there are other ways to h
 <li>Ensure this document is complete and accurate. We could use help to ensure all of the Built-in functions are described properly and fully, and that they have a link to the corresponding Wiki, SymPy, WMA, and/or mpath links.</li>
 <li>Work on making a comprehensive list of missing or incomplete built-in functions.</li>
 Make sure the built-in summaries and examples are clear and useful.</li>
-<li>We could use help in LaTeX styling, and going over this document to remove overfull boxes and things of that nature. We could also use help and our use of Asymptote. The are some graphics primitives, such as for polyhedra, that haven't been implemented. Similar graphics options are sometimes missing in Asymptote that we have available in other graphics backends.</li>
+<li>We could use help in LaTeX styling and going over this document to remove overfull boxes and things of that nature. We could also use help with our use of Asymptote. There are some graphics primitives, such as for polyhedra, that haven't been implemented. Similar graphics options are sometimes missing in Asymptote that we have available in other graphics backends.</li>
 
 <li>Add another graphics backend: it could be a JavaScript library like <url>:jsfiddle: https://jsfiddle.net/.</li>
 
@@ -779,7 +779,7 @@ This tells \Mathics3 to replace every occurrence of 'f' with one (arbitrary) par
   >> f[a]
   = a ^ 2
 
-The definition of 'f' does not specify anything for two parameters, so any such call will stay unevaluated:
+The definition of 'f' does not specify anything for two parameters; therefore any such call will stay unevaluated:
   >> f[1, 2]
   = f[1, 2]
 
@@ -1087,10 +1087,10 @@ It is common to use scoping constructs for function definitions with local varia
 </section>
 
 <section title="Formatting Output">
-The way results are formatted for output in \Mathics3 is rather sophisticated; compatibility with \Mathematica is one of the design goals. It can be summed up in the following procedure:
+The way results are formatted for output in \Mathics3 is rather sophisticated; compatibility with \Mathematica is a design goal. It can be summed up in the following procedure:
 <ol>
-<li>The result of the query is calculated.
-<li>The result is stored in 'Out' (which '%' is a shortcut for).
+<li>A query result is calculated.
+<li>A result is stored in 'Out' (which '%' is a shortcut for).
 <li>Any 'Format' rules for the desired output form are applied to the result. In the console version of \Mathics3, the result is formatted as 'OutputForm'; 'MathMLForm' for the 'StandardForm' is used in the interactive Web version; and 'TeXForm' for the 'StandardForm' is used to generate the \LaTeX version of this documentation.
 <li>'MakeBoxes' is applied to the formatted result, again given either 'OutputForm', 'MathMLForm', or 'TeXForm' depending on the execution context of \Mathics3. This yields a new expression consisting of "box constructs".
 <li>The boxes are turned into an ordinary string and displayed in the console, sent to the browser, or written to the documentation \LaTeX file.
@@ -1481,12 +1481,12 @@ Let\'s play with dice in this example. A 'Dice' object shall represent the outco
   >> Dice[1, 6, 4, 4]
    = Dice[1, 6, 4, 4]
 
-Like in most games, the ordering of the individual throws does not matter. We can express this by making 'Dice' 'Orderless':
+As in most games, the ordering of the individual throws does not matter. We can express this by making 'Dice' 'Orderless':
   >> SetAttributes[Dice, Orderless]
   >> Dice[1, 6, 4, 4]
    = Dice[1, 4, 4, 6]
 
-A dice object shall be displayed as a rectangle with the given number of points in it, positioned like on a traditional dice:
+A dice object shall be displayed as a rectangle with the given number of points in it, positioned like on a traditional die:
   >> Format[Dice[n_Integer?(1 <= # <= 6 &)]] := Block[{p = 0.2, r = 0.05}, Graphics[{EdgeForm[Black], White, Rectangle[], Black, EdgeForm[], If[OddQ[n], Disk[{0.5, 0.5}, r]], If[MemberQ[{2, 3, 4, 5, 6}, n], Disk[{p, p}, r]], If[MemberQ[{2, 3, 4, 5, 6}, n], Disk[{1 - p, 1 - p}, r]], If[MemberQ[{4, 5, 6}, n], Disk[{p, 1 - p}, r]], If[MemberQ[{4, 5, 6}, n], Disk[{1 - p, p}, r]], If[n === 6, {Disk[{p, 0.5}, r], Disk[{1 - p, 0.5}, r]}]}, ImageSize ⇾ Tiny]]
   >> Dice[1]
    = -Graphics-
@@ -1564,7 +1564,7 @@ It is not very sophisticated from a mathematical point of view, but it\'s beauti
 
 Note: there are rudimentary interfaces to <url>:Jupyter:https://pypi.org/project/mathics3-jupyter-kernel/</url> and <url>:JupyterLite:https://pypi.org/project/mathics3-notebook-frontends/</url>.
 
-Historically, the browser-based interface was written in Jupyter. Currently this is based on the long-term release (LTS) of Django, version 4.x.
+Historically, the browser-based interface was written in Jupyter. Currently this is based on the long-term release (LTS) of Django, version 6.x.
 
 When you enter Mathics3 in the top after the Mathics3 logo and the word "Mathics3," you'll see a <i>menubar</i>.
 
