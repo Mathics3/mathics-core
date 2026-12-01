@@ -67,6 +67,15 @@ Element[f:(Sin[_]|Cos[_]|Tan[_]|Cot[_]|Sec[_]|Cosec[_]|Sinh[_]|Cosh[_]|Tanh[_]|C
 
 
 (*Primes*)
+(* This rule must come before the ones for Primes below: *)
+(* when two rules can be applied, the first one defined is used. *)
+Element[Sin[_]|Cos[_]|Tan[_]|Cot[_]|Sec[_]|Cosec[_]|
+         Sinh[_]|Cosh[_]|Tanh[_]|Coth[_]|Sech[_]|Cosech[_]|
+	 Log[_]|Exp[_]|
+	 ArcSin[_]|ArcCos[_]|ArcTan[_]|ArcCot[_]|ArcSec[_]|ArcCosec[_]|
+	 ArcSinh[_]|ArcCosh[_]|ArcTanh[_]|ArcCoth[_]|ArcSech[_]|ArcCosech[_]
+	 , Integers|Primes|Rationals|Algebraics|Booleans]:=False;
+
 Element[True|False|E|I|EulerGamma|Khinchin|MachinePrecision|Pi, Primes]:=False;
 Element[z_Integer, Primes]:=PrimeQ[z];
 Element[_Rational|_Complex, Primes]:=False;
@@ -97,12 +106,6 @@ Element[Power[b_,p_], Rationals]:=Element[b, Rationals] && Element[p, Integers] 
 
 
 
-Element[Sin[_]|Cos[_]|Tan[_]|Cot[_]|Sec[_]|Cosec[_]|
-         Sinh[_]|Cosh[_]|Tanh[_]|Coth[_]|Sech[_]|Cosech[_]|
-	 Log[_]|Exp[_]|
-	 ArcSin[_]|ArcCos[_]|ArcTan[_]|ArcCot[_]|ArcSec[_]|ArcCosec[_]|
-	 ArcSinh[_]|ArcCosh[_]|ArcTanh[_]|ArcCoth[_]|ArcSech[_]|ArcCosech[_]
-	 , Integers|Primes|Rationals|Algebraics|Booleans]:=False;
 
 
 

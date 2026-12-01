@@ -285,7 +285,9 @@ class Evaluation:
             return self._evaluate_on_thread(query, timeout, format)
         return self._evaluate(query, timeout, format)
 
-    def _evaluate_on_thread(self, query, timeout, format):
+    def _evaluate_on_thread(
+        self, query: str, timeout: float | None, format: Symbol | None
+    ) -> Dict[str, Any]:
         """
         Run _evaluate() on a thread whose stack holds the deepest recursion
         allowed, and wait for it. See USE_EVALUATION_THREAD.

@@ -5,6 +5,7 @@ groups of `Definitions`.
 
 import base64
 import bisect
+import os
 import os.path as osp
 import pickle
 import re
@@ -49,6 +50,15 @@ OUTPUT_FORMS: set[Symbol] = set()
 # OUTPUT_FORMS.update(PRINT_FORMS)
 
 
+# Experimental: when True, the rules of a definition are ordered by their
+# specificity (see ``mathics.core.pattern.specificity`` and
+# ``insert_rule_by_specificity()``) instead of by ``pattern_precedence``.
+# It can be set with the environment variable MATHICS3_RULE_ORDER=specificity.
+# The rules of the builtin symbols are not changed if they are loaded from the
+# cache of the builtin definitions.
+ORDER_BY_SPECIFICITY: bool = os.environ.get("MATHICS3_RULE_ORDER", "") == "specificity"
+
+
 class Definition:
     """
     A Definition is a collection of ``Rule``s and attributes which are associated with ``Symbol``.
@@ -63,6 +73,7 @@ class Definition:
     # We may remove the below assignment if it causes a problem.
     __slots__ = (
         "_literal_index",
+        "_overlap_groups",
         "attributes",
         "builtin",
         "changed",
@@ -95,6 +106,10 @@ class Definition:
 
         # Built lazily for rule lists that are large enough to benefit.
         self._literal_index: dict | None = None
+
+        # Used when ORDER_BY_SPECIFICITY: for each rule list, the groups of
+        # its rules that may overlap, see ``OverlapGroups``.
+        self._overlap_groups: dict | None = None
 
         self.attributes = attributes
         self.builtin = builtin
@@ -147,6 +162,11 @@ class Definition:
         Add `rule` to the set of rules in the field with the attribute `rule_list_name`
         """
         values = self.get_values_list(rule_list_name)
+        if ORDER_BY_SPECIFICITY:
+            insert_rule_by_specificity(
+                values, rule, self._get_overlap_groups(rule_list_name, values)
+            )
+            return True
         length = len(values)
         insert_rule(values, rule, self.get_rule_index(rule_list_name, values))
         self._update_literal_index(rule_list_name, values, rule, len(values) == length)
@@ -164,12 +184,28 @@ class Definition:
         among them.
         """
         values = self.get_values_list(rule_list_name)
-        if len(values) < LITERAL_INDEX_MIN_RULES:
+        if ORDER_BY_SPECIFICITY or len(values) < LITERAL_INDEX_MIN_RULES:
+            # The literal index assumes a list ordered by pattern_precedence.
             return values
         index = self._get_literal_index(rule_list_name, values)
         if index is None:
             return values
         return index.rules_for(expression)
+
+    def _get_overlap_groups(
+        self, rule_list_name: str, values: list[BaseRule]
+    ) -> "OverlapGroups":
+        """
+        The ``OverlapGroups`` of `values`, the rule list `rule_list_name`,
+        built when first needed or when the list was changed in another way.
+        """
+        cache = getattr(self, "_overlap_groups", None)
+        if cache is None:
+            cache = self._overlap_groups = {}
+        groups = cache.get(rule_list_name)
+        if groups is None or not groups.is_valid_for(values):
+            groups = cache[rule_list_name] = OverlapGroups.build(values)
+        return groups
 
     def _get_literal_index(
         self, rule_list_name: str, values: list[BaseRule]
@@ -253,6 +289,9 @@ class Definition:
                     del values[index]
                     if self._literal_index is not None:
                         self._literal_index.pop(position, None)
+                    overlap_groups = getattr(self, "_overlap_groups", None)
+                    if overlap_groups is not None:
+                        overlap_groups.pop(position, None)
                     return True
         return False
 
@@ -1269,6 +1308,275 @@ def find_rule(values: list[BaseRule], rule: BaseRule) -> int | None:
         if existing is rule:
             return position
     return None
+
+
+def _position_of(values: list[BaseRule], rule: BaseRule, start: int = 0) -> int | None:
+    """The position of the very object `rule` in `values`, from `start` on."""
+    for position in range(start, len(values)):
+        if values[position] is rule:
+            return position
+    return None
+
+
+def _compare_rules(rule: BaseRule, existing: BaseRule):
+    """The specificity of the pattern of `rule` with respect to `existing`'s."""
+    from mathics.core.pattern.specificity import compare_patterns, rhs_tests
+
+    return compare_patterns(
+        rule.pattern, existing.pattern, rhs_tests(rule), rhs_tests(existing)
+    )
+
+
+def _replaces(rule: BaseRule, existing: BaseRule) -> bool:
+    """
+    True if `rule` takes the place of `existing`: neither is conditional and
+    they have the same pattern. As in ``insert_rule()``.
+    """
+    return (
+        not is_conditional_rule(rule)
+        and not is_conditional_rule(existing)
+        and existing.pattern.sameQ(rule.pattern)
+    )
+
+
+class OverlapGroups:
+    """
+    The rules of a list, ordered by specificity (see
+    ``insert_rule_by_specificity()``), in groups that make it faster to find
+    the rules that a new rule has to be compared with.
+
+    The rules that are literal (``f[1]``, possibly under ``Condition``) are
+    more specific than any rule that is not, so they come first in the list.
+    The literal rules are kept by literal_key, and the others by
+    ``overlap_key()``: rules with different keys can not match the same
+    expression, so they are not compared. The rules with key None are in
+    ``catch_all``.
+
+    This only works for a list in which all the literal rules come before the
+    others. If it is not, as in a list of rules given by the user, ``usable``
+    is False and ``insert_rule_by_specificity()`` compares the new rule with
+    every rule.
+    """
+
+    __slots__ = (
+        "values",
+        "size",
+        "usable",
+        "n_literals",
+        "literal",
+        "nonliteral",
+        "catch_all",
+        "unconditional",
+    )
+
+    def __init__(self, values: list[BaseRule]) -> None:
+        self.values = values
+        self.size = len(values)
+        self.usable = True
+        self.n_literals = 0
+        self.literal: dict = {}
+        self.nonliteral: dict = {}
+        self.catch_all: list = []
+        # The rules that are not conditional, by pattern fingerprint, to
+        # find a rule with the same pattern as a new one whatever its kind.
+        self.unconditional: dict = {}
+
+    @classmethod
+    def build(cls, values: list[BaseRule]) -> "OverlapGroups":
+        groups = cls(values)
+        seen_nonliteral = False
+        for rule in values:
+            if groups._is_literal(rule):
+                if seen_nonliteral:
+                    groups.usable = False
+                    break
+                groups.n_literals += 1
+            else:
+                seen_nonliteral = True
+            groups._add(rule)
+        if not groups.usable:
+            groups.literal, groups.nonliteral, groups.catch_all = {}, {}, []
+            groups.unconditional = {}
+        return groups
+
+    def is_valid_for(self, values: list[BaseRule]) -> bool:
+        """False if `values` is not the list as this object left it."""
+        return self.values is values and self.size == len(values)
+
+    @staticmethod
+    def _is_literal(rule: BaseRule) -> bool:
+        from mathics.core.pattern.specificity import is_literal_pattern
+
+        return is_literal_pattern(rule.pattern)
+
+    @staticmethod
+    def _literal_key(rule: BaseRule) -> tuple:
+        from mathics.core.pattern.specificity import strip_conditions
+
+        core, _ = strip_conditions(rule.pattern)
+        return literal_key(core.expr)
+
+    def _add(self, rule: BaseRule) -> None:
+        from mathics.core.pattern.specificity import overlap_key
+
+        if not is_conditional_rule(rule):
+            fingerprint = pattern_fingerprint(rule.pattern.expr)
+            self.unconditional.setdefault(fingerprint, []).append(rule)
+        if self._is_literal(rule):
+            self.literal.setdefault(self._literal_key(rule), []).append(rule)
+            return
+        key = overlap_key(rule.pattern)
+        if key is None:
+            self.catch_all.append(rule)
+        else:
+            self.nonliteral.setdefault(key, []).append(rule)
+
+    def _remove(self, rule: BaseRule) -> None:
+        from mathics.core.pattern.specificity import overlap_key
+
+        if not is_conditional_rule(rule):
+            self._discard(
+                self.unconditional.get(pattern_fingerprint(rule.pattern.expr)), rule
+            )
+        if self._is_literal(rule):
+            bucket = self.literal.get(self._literal_key(rule), [])
+        else:
+            key = overlap_key(rule.pattern)
+            bucket = self.catch_all if key is None else self.nonliteral.get(key, [])
+        self._discard(bucket, rule)
+
+    @staticmethod
+    def _discard(bucket: Optional[list], rule: BaseRule) -> None:
+        if bucket is None:
+            return
+        for position, existing in enumerate(bucket):
+            if existing is rule:
+                del bucket[position]
+                return
+
+    def insert(self, rule: BaseRule) -> None:
+        """Insert `rule` in `self.values`, which must be usable."""
+        from mathics.core.pattern.specificity import MORE_SPECIFIC, overlap_key
+
+        values = self.values
+        pattern = rule.pattern
+        is_literal = self._is_literal(rule)
+        if is_literal:
+            region_start, region_end = 0, self.n_literals
+            candidates = self.literal.get(self._literal_key(rule), [])
+        else:
+            region_start, region_end = self.n_literals, len(values)
+            key = overlap_key(pattern)
+            if key is None:
+                candidates = values[region_start:]
+            else:
+                candidates = self.nonliteral.get(key, []) + self.catch_all
+
+        # A rule with the same pattern is replaced, whichever kind of pattern
+        # it has (a Flat attribute may have been set in between).
+        if not is_conditional_rule(rule):
+            fingerprint = pattern_fingerprint(pattern.expr)
+            for existing in self.unconditional.get(fingerprint, ()):
+                if not existing.pattern.sameQ(pattern):
+                    continue
+                position = _position_of(values, existing)
+                if position is None:
+                    continue
+                if self._is_literal(existing) == is_literal:
+                    values[position] = rule
+                    self._remove(existing)
+                    self._add(rule)
+                    return
+                del values[position]
+                if not is_literal:
+                    self.n_literals -= 1
+                self._remove(existing)
+                if is_literal:
+                    region_start, region_end = 0, self.n_literals
+                else:
+                    region_start, region_end = self.n_literals, len(values)
+                candidates = [c for c in candidates if c is not existing]
+                break
+
+        # Literal rules are never less specific than a rule that is not
+        # literal, so only the rules in the same region matter.
+        before = set()
+        for existing in candidates:
+            if _compare_rules(rule, existing) is MORE_SPECIFIC:
+                before.add(id(existing))
+
+        position = region_end
+        if before:
+            for at in range(region_start, region_end):
+                if id(values[at]) in before:
+                    position = at
+                    break
+        values.insert(position, rule)
+        if is_literal:
+            self.n_literals += 1
+        self._add(rule)
+        self.size = len(values)
+
+
+def insert_rule_by_specificity(
+    values: list[BaseRule], rule: BaseRule, groups: Optional[OverlapGroups] = None
+) -> None:
+    """
+    Add a new rule inside a list of values, in the order in which they are
+    tried when they are applied to an expression: by specificity.
+
+    The rule goes just before the first rule of the list that it is more
+    specific than (see ``compare_patterns()``), and at the end of the list if
+    there is no such rule. So a rule that can not be compared with another
+    comes after it, if it was defined later. If there is a rule that is not
+    conditional with the same pattern than `rule`, that is not conditional
+    either, `rule` takes its place.
+
+    Rules that can not match the same expression are not compared.
+
+    Parameters
+    ----------
+    values : list[Rule]
+        A list of rules, ordered by this function.
+    rule : Rule
+        A new rule.
+    groups : OverlapGroups, optional
+        The groups of the rules of `values`, as built by
+        ``Definition._get_overlap_groups()``; kept up to date here. With
+        them, `rule` is compared only with the rules that it may overlap with.
+        Without them, or if they can not be used, with every rule in `values`.
+    """
+    from mathics.core.pattern.specificity import MORE_SPECIFIC, overlap_key
+
+    if groups is not None and groups.usable and groups.is_valid_for(values):
+        groups.insert(rule)
+        return
+
+    key = overlap_key(rule.pattern)
+    before = set()
+    for position, existing in enumerate(values):
+        existing_key = overlap_key(existing.pattern)
+        if key is not None and existing_key is not None and key != existing_key:
+            continue
+        if _replaces(rule, existing):
+            values[position] = rule
+            if groups is not None:
+                groups.usable = False
+                groups.size = len(values)
+            return
+        if _compare_rules(rule, existing) is MORE_SPECIFIC:
+            before.add(id(existing))
+
+    position = len(values)
+    if before:
+        for at, existing in enumerate(values):
+            if id(existing) in before:
+                position = at
+                break
+    values.insert(position, rule)
+    if groups is not None:
+        groups.usable = False
+        groups.size = len(values)
 
 
 # Rule lists shorter than this are just scanned.
