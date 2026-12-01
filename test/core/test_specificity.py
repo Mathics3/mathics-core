@@ -379,3 +379,50 @@ def test_deferred_patterns_are_compared():
     assert compare_patterns(b, a) is LESS_SPECIFIC
     c = DeferredExpressionPattern(expr("Extract[e_, p_]"))
     assert compare_patterns(a, c) is INCOMPARABLE
+
+
+def test_rule_table_of_a_definition_follows_the_changes(monkeypatch):
+    """In specificity order, the rules are found through a RuleTable."""
+    monkeypatch.setattr(definitions, "ORDER_BY_SPECIFICITY", True)
+    session.evaluate("ClearAll[tt]")
+    try:
+        session.evaluate("Do[tt[i] = i, {i, 30}]; tt[x_] := general[x]")
+        definition = session.definitions.get_definition("Global`tt")
+        values = definition.get_values_list("downvalues")
+        one = expr("tt[3]")
+        selected = list(definition.get_rules_for("downvalues", one))
+        assert len(selected) == 2  # tt[3] and tt[x_]
+        table = definition._rule_tables["downvalues"]
+
+        # A new literal is added to the same table.
+        session.evaluate("tt[100] = hundred")
+        assert definition._rule_tables["downvalues"] is table
+        assert str(session.evaluate("tt[100]")) == "Global`hundred"
+        assert str(session.evaluate("tt[7]")) == "7"
+        assert str(session.evaluate("tt[a]")) == "Global`general[Global`a]"
+
+        # Other changes discard it, and the results are right.
+        session.evaluate("tt[100] = ciento")
+        assert str(session.evaluate("tt[100]")) == "Global`ciento"
+        session.evaluate("(tt[5] /; EvenQ[Length[{}]]) := five")
+        assert str(session.evaluate("tt[5]")) == "Global`five"
+        session.evaluate("tt[7] =.")
+        assert str(session.evaluate("tt[7]")) == "Global`general[7]"
+        session.evaluate("tt[7] = siete")
+        assert str(session.evaluate("tt[7]")) == "Global`siete"
+        assert len(values) == len(session.evaluate("DownValues[tt]").elements)
+    finally:
+        session.evaluate("ClearAll[tt]")
+
+
+def test_memoized_function_in_specificity_order(monkeypatch):
+    monkeypatch.setattr(definitions, "ORDER_BY_SPECIFICITY", True)
+    session.evaluate("ClearAll[fibm]")
+    try:
+        session.evaluate("fibm[0] = 0; fibm[1] = 1;")
+        session.evaluate("fibm[n_Integer] := fibm[n] = fibm[n - 1] + fibm[n - 2]")
+        assert str(session.evaluate("fibm[60]")) == "1548008755920"
+        assert str(session.evaluate("fibm[59]")) == "956722026041"
+        assert len(session.evaluate("DownValues[fibm]").elements) == 62
+    finally:
+        session.evaluate("ClearAll[fibm]")

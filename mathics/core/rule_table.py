@@ -126,6 +126,7 @@ class RuleTable:
 
     __slots__ = (
         "rules",
+        "size",
         "literals_first",
         "_literal",
         "_keyed",
@@ -133,7 +134,9 @@ class RuleTable:
         "_candidates",
     )
 
-    def __init__(self, rules: Iterable, literals_first: bool = False) -> None:
+    def __init__(
+        self, rules: Iterable, literals_first: bool = False, copy: bool = True
+    ) -> None:
         """
         `rules` is the list of rules, in the order in which they are tried.
 
@@ -144,8 +147,14 @@ class RuleTable:
         in `rules`. That is right for a list ordered by specificity, as the
         rules of a ``Definition`` are meant to be: a literal rule is at least
         as specific as any other rule that applies to the same expression.
+
+        If `copy` is False and `rules` is a list, the table uses that very list
+        instead of a copy of it. Whoever changes the list is then in charge of
+        keeping the table up to date (see ``add_literal()``) or of discarding
+        it. ``size`` is the number of rules that the table knows about.
         """
-        self.rules = list(rules)
+        self.rules = list(rules) if copy or not isinstance(rules, list) else rules
+        self.size = len(self.rules)
         self.literals_first = literals_first
         # literal_key -> [(position, left-hand side, rule)]
         self._literal: dict = {}
@@ -178,6 +187,26 @@ class RuleTable:
 
     def __getitem__(self, index):
         return self.rules[index]
+
+    def add_literal(self, rule) -> bool:
+        """
+        Tell the table about `rule`, a literal rule that was just added at the
+        end of the literal rules of ``self.rules`` (a list shared with the
+        table, see `copy` in the constructor). It is found from then on with
+        the other literal rules.
+
+        This is only possible for a table with ``literals_first``, as the
+        position of the rule among the others does not matter then. Returns
+        False if it was not possible, and then the table has to be discarded.
+        """
+        if not self.literals_first:
+            return False
+        lhs = _literal_lhs(rule)
+        if lhs is None:
+            return False
+        self._literal.setdefault(literal_key(lhs), []).append((-1, lhs, rule))
+        self.size = len(self.rules)
+        return True
 
     def _candidates_for(self, key: Optional[tuple]) -> tuple:
         """The keyed rules for `key` and the catch_all rules, in order."""

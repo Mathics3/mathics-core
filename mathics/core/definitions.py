@@ -74,6 +74,7 @@ class Definition:
     __slots__ = (
         "_literal_index",
         "_overlap_groups",
+        "_rule_tables",
         "attributes",
         "builtin",
         "changed",
@@ -110,6 +111,10 @@ class Definition:
         # Used when ORDER_BY_SPECIFICITY: for each rule list, the groups of
         # its rules that may overlap, see ``OverlapGroups``.
         self._overlap_groups: dict | None = None
+
+        # Used when ORDER_BY_SPECIFICITY: for each rule list, the ``RuleTable``
+        # used to find the rules that may apply to an expression.
+        self._rule_tables: dict | None = None
 
         self.attributes = attributes
         self.builtin = builtin
@@ -163,9 +168,10 @@ class Definition:
         """
         values = self.get_values_list(rule_list_name)
         if ORDER_BY_SPECIFICITY:
-            insert_rule_by_specificity(
+            how = insert_rule_by_specificity(
                 values, rule, self._get_overlap_groups(rule_list_name, values)
             )
+            self._update_rule_table(rule_list_name, values, rule, how)
             return True
         length = len(values)
         insert_rule(values, rule, self.get_rule_index(rule_list_name, values))
@@ -184,13 +190,58 @@ class Definition:
         among them.
         """
         values = self.get_values_list(rule_list_name)
-        if ORDER_BY_SPECIFICITY or len(values) < LITERAL_INDEX_MIN_RULES:
-            # The literal index assumes a list ordered by pattern_precedence.
+        if len(values) < LITERAL_INDEX_MIN_RULES:
             return values
+        if ORDER_BY_SPECIFICITY:
+            # The literal index assumes a list ordered by pattern_precedence.
+            return self._get_rule_table(rule_list_name, values).rules_for(expression)
         index = self._get_literal_index(rule_list_name, values)
         if index is None:
             return values
         return index.rules_for(expression)
+
+    def _get_rule_table(self, rule_list_name: str, values: list[BaseRule]):
+        """
+        The ``RuleTable`` of `values`, the rule list `rule_list_name`, built when
+        first needed or when the list was changed in a way that
+        ``_update_rule_table()`` did not follow.
+        """
+        from mathics.core.rule_table import RuleTable
+
+        tables = getattr(self, "_rule_tables", None)
+        if tables is None:
+            tables = self._rule_tables = {}
+        table = tables.get(rule_list_name)
+        if table is None or table.rules is not values or table.size != len(values):
+            groups = self._get_overlap_groups(rule_list_name, values)
+            # With the literal rules first in the list, they are tried first.
+            table = tables[rule_list_name] = RuleTable(
+                values, literals_first=groups.usable, copy=False
+            )
+        return table
+
+    def _update_rule_table(
+        self, rule_list_name: str, values: list[BaseRule], rule: BaseRule, how: str
+    ) -> None:
+        """
+        Follow the insertion of `rule` in `values`, as told by
+        ``insert_rule_by_specificity()``, in the rule table of the list, or
+        discard the table if that can not be done.
+        """
+        tables = getattr(self, "_rule_tables", None)
+        if not tables:
+            return
+        table = tables.get(rule_list_name)
+        if table is None:
+            return
+        if (
+            how == LITERAL_APPENDED
+            and table.rules is values
+            and table.size == len(values) - 1
+            and table.add_literal(rule)
+        ):
+            return
+        del tables[rule_list_name]
 
     def _get_overlap_groups(
         self, rule_list_name: str, values: list[BaseRule]
@@ -1310,6 +1361,12 @@ def find_rule(values: list[BaseRule], rule: BaseRule) -> int | None:
     return None
 
 
+# What ``insert_rule_by_specificity()`` returns when the rule was a literal that
+# went at the end of the literal rules, and when it was anything else.
+LITERAL_APPENDED = "literal appended"
+INSERTED = "inserted"
+
+
 def _position_of(values: list[BaseRule], rule: BaseRule, start: int = 0) -> int | None:
     """The position of the very object `rule` in `values`, from `start` on."""
     for position in range(start, len(values)):
@@ -1454,8 +1511,11 @@ class OverlapGroups:
                 del bucket[position]
                 return
 
-    def insert(self, rule: BaseRule) -> None:
-        """Insert `rule` in `self.values`, which must be usable."""
+    def insert(self, rule: BaseRule) -> str:
+        """
+        Insert `rule` in `self.values`, which must be usable. Returns
+        LITERAL_APPENDED or INSERTED.
+        """
         from mathics.core.pattern.specificity import MORE_SPECIFIC, overlap_key
 
         values = self.values
@@ -1486,7 +1546,7 @@ class OverlapGroups:
                     values[position] = rule
                     self._remove(existing)
                     self._add(rule)
-                    return
+                    return INSERTED
                 del values[position]
                 if not is_literal:
                     self.n_literals -= 1
@@ -1516,11 +1576,14 @@ class OverlapGroups:
             self.n_literals += 1
         self._add(rule)
         self.size = len(values)
+        if is_literal and position == region_end:
+            return LITERAL_APPENDED
+        return INSERTED
 
 
 def insert_rule_by_specificity(
     values: list[BaseRule], rule: BaseRule, groups: Optional[OverlapGroups] = None
-) -> None:
+) -> str:
     """
     Add a new rule inside a list of values, in the order in which they are
     tried when they are applied to an expression: by specificity.
@@ -1545,12 +1608,14 @@ def insert_rule_by_specificity(
         ``Definition._get_overlap_groups()``; kept up to date here. With
         them, `rule` is compared only with the rules that it may overlap with.
         Without them, or if they can not be used, with every rule in `values`.
+
+    Returns LITERAL_APPENDED if `rule` is a literal that went at the end of the
+    literal rules of `values`, and INSERTED otherwise.
     """
     from mathics.core.pattern.specificity import MORE_SPECIFIC, overlap_key
 
     if groups is not None and groups.usable and groups.is_valid_for(values):
-        groups.insert(rule)
-        return
+        return groups.insert(rule)
 
     key = overlap_key(rule.pattern)
     before = set()
@@ -1563,7 +1628,7 @@ def insert_rule_by_specificity(
             if groups is not None:
                 groups.usable = False
                 groups.size = len(values)
-            return
+            return INSERTED
         if _compare_rules(rule, existing) is MORE_SPECIFIC:
             before.add(id(existing))
 
@@ -1577,6 +1642,7 @@ def insert_rule_by_specificity(
     if groups is not None:
         groups.usable = False
         groups.size = len(values)
+    return INSERTED
 
 
 # Rule lists shorter than this are just scanned.
