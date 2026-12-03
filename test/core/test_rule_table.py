@@ -142,3 +142,76 @@ def test_literals_first():
     # Nothing changes for an expression to which no literal rule applies.
     expression = session.evaluate("Hold[f[2]]").elements[0]
     assert RuleTable(rules, literals_first=True).rules_for(expression) == [rules[0]]
+
+
+def _many_rules(seed):
+    """Rules for g with many literal arguments and some typed or generic ones."""
+    import random
+
+    rules = [f"g[x_, {i}] -> a{i}" for i in range(12)]
+    rules += [f"g[{i}, y_] -> b{i}" for i in range(0, 12, 3)]
+    rules += [
+        "g[x_Integer, y_] -> int",
+        "g[x_String, y_] -> str",
+        "g[x_, y_Real] -> real",
+        "g[1.5, y_] -> onehalf",
+        "g[f[1], y_] -> fone",
+        "g[f[x_], y_] -> fany",
+        "g[x_?EvenQ, 3] -> even3",
+        "g[x_, y_] /; y > 100 -> big",
+        "g[x_, y_] -> generic",
+        "g[x__] -> anyg",
+        "h[x_] -> hx",
+    ]
+    random.Random(seed).shuffle(rules)
+    return "{" + ", ".join(rules) + "}"
+
+
+MANY_EXPRESSIONS = [
+    "g[1, 3]",
+    "g[2, 3]",
+    "g[3, 5]",
+    "g[6, 20]",
+    'g["s", 7]',
+    "g[1.5, 2.5]",
+    "g[1.5, 4]",
+    "g[f[1], 1]",
+    "g[f[2], 20]",
+    "g[f[1, 2], 1]",
+    "g[x, 5]",
+    "g[x, 500]",
+    "g[2, 11]",
+    "g[5, 12]",
+    "g[9, 9]",
+    "g[1, 2, 3]",
+    "g[1]",
+    "h[1]",
+    "{g[1, 1], g[3, 4], g[f[1], 2]}",
+]
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_dispatch_with_many_rules_is_the_same_as_the_list(seed):
+    """Groups with many rules are split by argument, but nothing else changes."""
+    rules = _many_rules(seed)
+    dispatch = session.evaluate(f"Dispatch[{rules}]")
+    assert dispatch.table._subindex, "The group should have a subindex"
+    for expr in MANY_EXPRESSIONS:
+        direct = session.evaluate(f"({expr}) //. {rules}")
+        dispatched = session.evaluate(f"({expr}) //. Dispatch[{rules}]")
+        assert dispatched.sameQ(direct), (rules, expr)
+        direct = session.evaluate(f"({expr}) /. {rules}")
+        dispatched = session.evaluate(f"({expr}) /. Dispatch[{rules}]")
+        assert dispatched.sameQ(direct), (rules, expr)
+
+
+def test_subindex_selects_few_rules():
+    rules = (
+        "{" + ", ".join(f"g[x_, {i}] -> a{i}" for i in range(40)) + ", g[x_, y_] -> z}"
+    )
+    table = session.evaluate(f"Dispatch[{rules}]").table
+    assert table._subindex
+    expression = session.evaluate("Hold[g[1, 7]]").elements[0]
+    assert len(table.rules_for(expression)) == 2  # g[x_, 7] and g[x_, y_]
+    expression = session.evaluate("Hold[g[1, 99]]").elements[0]
+    assert len(table.rules_for(expression)) == 1  # g[x_, y_]

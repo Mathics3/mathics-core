@@ -215,8 +215,9 @@ class Definition:
         if table is None or table.rules is not values or table.size != len(values):
             groups = self._get_overlap_groups(rule_list_name, values)
             # With the literal rules first in the list, they are tried first.
+            literals_first = groups is None or groups.usable
             table = tables[rule_list_name] = RuleTable(
-                values, literals_first=groups.usable, copy=False
+                values, literals_first=literals_first, copy=False
             )
         return table
 
@@ -245,7 +246,7 @@ class Definition:
 
     def _get_overlap_groups(
         self, rule_list_name: str, values: list[BaseRule]
-    ) -> "OverlapGroups":
+    ) -> Optional["OverlapGroups"]:
         """
         The ``OverlapGroups`` of `values`, the rule list `rule_list_name`,
         built when first needed or when the list was changed in another way.
@@ -253,6 +254,10 @@ class Definition:
         cache = getattr(self, "_overlap_groups", None)
         if cache is None:
             cache = self._overlap_groups = {}
+        if len(values) < LITERAL_INDEX_MIN_RULES:
+            # Not worth it for a few rules, as the values of a variable.
+            cache.pop(rule_list_name, None)
+            return None
         groups = cache.get(rule_list_name)
         if groups is None or not groups.is_valid_for(values):
             groups = cache[rule_list_name] = OverlapGroups.build(values)
@@ -1516,7 +1521,12 @@ class OverlapGroups:
         Insert `rule` in `self.values`, which must be usable. Returns
         LITERAL_APPENDED or INSERTED.
         """
-        from mathics.core.pattern.specificity import MORE_SPECIFIC, overlap_key
+        from mathics.core.pattern.specificity import (
+            MORE_SPECIFIC,
+            compatible,
+            overlap_key,
+            signature,
+        )
 
         values = self.values
         pattern = rule.pattern
@@ -1561,7 +1571,10 @@ class OverlapGroups:
         # Literal rules are never less specific than a rule that is not
         # literal, so only the rules in the same region matter.
         before = set()
+        sig = signature(pattern)
         for existing in candidates:
+            if not compatible(sig, signature(existing.pattern)):
+                continue
             if _compare_rules(rule, existing) is MORE_SPECIFIC:
                 before.add(id(existing))
 
@@ -1612,23 +1625,33 @@ def insert_rule_by_specificity(
     Returns LITERAL_APPENDED if `rule` is a literal that went at the end of the
     literal rules of `values`, and INSERTED otherwise.
     """
-    from mathics.core.pattern.specificity import MORE_SPECIFIC, overlap_key
+    from mathics.core.pattern.specificity import (
+        MORE_SPECIFIC,
+        compatible,
+        overlap_key,
+        signature,
+    )
 
     if groups is not None and groups.usable and groups.is_valid_for(values):
         return groups.insert(rule)
 
-    key = overlap_key(rule.pattern)
-    before = set()
     for position, existing in enumerate(values):
-        existing_key = overlap_key(existing.pattern)
-        if key is not None and existing_key is not None and key != existing_key:
-            continue
         if _replaces(rule, existing):
             values[position] = rule
             if groups is not None:
                 groups.usable = False
                 groups.size = len(values)
             return INSERTED
+
+    key = overlap_key(rule.pattern)
+    sig = signature(rule.pattern)
+    before = set()
+    for position, existing in enumerate(values):
+        existing_key = overlap_key(existing.pattern)
+        if key is not None and existing_key is not None and key != existing_key:
+            continue
+        if not compatible(sig, signature(existing.pattern)):
+            continue
         if _compare_rules(rule, existing) is MORE_SPECIFIC:
             before.add(id(existing))
 

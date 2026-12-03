@@ -18,7 +18,9 @@ from mathics.core.pattern.specificity import (
     LESS_SPECIFIC,
     MORE_SPECIFIC,
     compare_patterns,
+    compatible,
     overlap_key,
+    signature,
 )
 from mathics.core.rules import RewriteRule
 from mathics.session import MathicsSession
@@ -145,6 +147,26 @@ def rule(source, rhs="0"):
             "Series[f_, v__List]",
             MORE_SPECIFIC,
         ),
+        (
+            "Quotient[m_Complex, n_?NumberQ]",
+            "Quotient[m_?NumberQ, n_?NumberQ]",
+            MORE_SPECIFIC,
+        ),
+        (
+            "Quotient[m_?NumberQ, n_Complex]",
+            "Quotient[m_?NumberQ, n_?NumberQ]",
+            MORE_SPECIFIC,
+        ),
+        (
+            "Quotient[m_Complex, n_Complex]",
+            "Quotient[m_?NumberQ, n_?NumberQ]",
+            MORE_SPECIFIC,
+        ),
+        ("f[x_Integer]", "f[x_?IntegerQ]", MORE_SPECIFIC),
+        ("f[x_String]", "f[x_?NumberQ]", INCOMPARABLE),
+        ("f[x_Integer?EvenQ]", "f[x_Integer]", MORE_SPECIFIC),
+        ("f[x_Integer?EvenQ]", "f[x_?EvenQ]", MORE_SPECIFIC),
+        ("f[x_?EvenQ]", "f[x_?OddQ]", INCOMPARABLE),
         ("f[x___]", "f[y___]", EQUAL),
         ("f[x__]", "f[x___]", MORE_SPECIFIC),
         ("f[x_, y_.]", "f[x_, y_]", INCOMPARABLE),
@@ -191,6 +213,31 @@ POOL = [
 ]
 
 
+@pytest.mark.parametrize(
+    ("a", "b", "expected"),
+    [
+        ("g[x_, 1]", "g[x_, 2]", False),
+        ("g[x_, 1]", "g[x_, 1]", True),
+        ("g[x_, 1]", "g[x_, y_]", True),
+        ("g[x_Integer, y_]", "g[x_Real, y_]", False),
+        ("g[x_Integer, y_]", "g[x_, y_]", True),
+        ("g[1, y_]", "g[x_Integer, y_]", True),
+        ("g[1, y_]", "g[x_Real, y_]", False),
+        ("g[1, y_]", "g[x_String, y_]", False),
+        ("g[f[1], y_]", "g[f[x_], y_]", True),
+        ("g[f[1], y_]", "g[x_Integer, y_]", False),
+        ("g[x_?EvenQ, y_]", "g[2, y_]", True),
+        ("g[x_, y_]", "g[1, 2]", True),
+        ("g[x_, y_]", "h[x_, y_]", False),
+        ("g[x_, y_]", "g[x_]", False),
+        ("g[x_, y__]", "g[x_, 1]", True),
+    ],
+)
+def test_compatible_signatures(a, b, expected):
+    assert compatible(signature(pat(a)), signature(pat(b))) is expected
+    assert compatible(signature(pat(b)), signature(pat(a))) is expected
+
+
 def test_compare_is_antisymmetric_and_transitive():
     patterns = {source: pat(source) for source in POOL}
     relation = {
@@ -226,6 +273,8 @@ def assert_valid_order(values):
         key_i = overlap_key(values[i].pattern)
         key_j = overlap_key(values[j].pattern)
         if key_i is not None and key_j is not None and key_i != key_j:
+            continue
+        if not compatible(signature(values[i].pattern), signature(values[j].pattern)):
             continue
         relation = compare_patterns(values[j].pattern, values[i].pattern)
         assert relation is not MORE_SPECIFIC, (

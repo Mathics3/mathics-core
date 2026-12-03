@@ -57,7 +57,7 @@ from mathics.core.pattern.deferred import DeferredExpressionPattern
 from mathics.core.pattern.ordered import OrderedExpressionPattern
 from mathics.core.pattern.orderless import OrderlessExpressionPattern
 from mathics.core.symbols import Symbol
-from mathics.core.systemsymbols import SymbolCondition
+from mathics.core.systemsymbols import SymbolCondition, SymbolPatternTest
 
 
 class Specificity(Enum):
@@ -87,6 +87,45 @@ EQUAL = Specificity.EQUAL
 INCOMPARABLE = Specificity.INCOMPARABLE
 
 
+class _Restriction:
+    """
+    A restriction that a pattern imposes, apart from its structure: the test
+    of a ``Condition`` or the function of a ``PatternTest``.
+    """
+
+    __slots__ = ("kind", "expr")
+
+    def __init__(self, kind: Symbol, expr) -> None:
+        self.kind = kind
+        self.expr = expr
+
+    def sameQ(self, other: "_Restriction") -> bool:
+        return self.kind is other.kind and self.expr.sameQ(other.expr)
+
+
+# The heads whose expressions are known to satisfy a function used in a
+# PatternTest: ``_Complex`` is more specific than ``_?NumberQ``.
+_KNOWN_TESTS = {
+    "System`NumberQ": ("Integer", "Rational", "Real", "Complex"),
+    "System`IntegerQ": ("Integer",),
+    "System`StringQ": ("String",),
+    "System`ListQ": ("List",),
+}
+
+
+def _is_implied_by(restriction: _Restriction, core) -> bool:
+    """True if every expression matched by `core` passes `restriction`."""
+    if restriction.kind is not SymbolPatternTest or not isinstance(
+        restriction.expr, Symbol
+    ):
+        return False
+    heads = _KNOWN_TESTS.get(restriction.expr.name)
+    if heads is None or not _is_blank(core):
+        return False
+    target = core.target_head
+    return target is not None and target.name.replace("System`", "") in heads
+
+
 def _is_condition(pattern) -> bool:
     expr = getattr(pattern, "expr", None)
     return (
@@ -102,15 +141,28 @@ def _is_named(pattern) -> bool:
     return hasattr(pattern, "varname") and getattr(pattern, "pattern", None) is not None
 
 
+def _is_pattern_test(pattern) -> bool:
+    expr = getattr(pattern, "expr", None)
+    return (
+        expr is not None
+        and getattr(pattern, "test", None) is not None
+        and getattr(pattern, "pattern", None) is not None
+        and expr.get_head() is SymbolPatternTest
+    )
+
+
 def strip_conditions(pattern) -> tuple:
     """
-    The pattern without the ``Condition``s around it, and the tests of those
-    conditions as a tuple.
+    The pattern without the ``Condition``s and ``PatternTest``s around it, and
+    their restrictions as a tuple.
     """
     tests = []
     while True:
         if _is_condition(pattern):
-            tests.append(pattern.test)
+            tests.append(_Restriction(SymbolCondition, pattern.test))
+            pattern = pattern.pattern
+        elif _is_pattern_test(pattern):
+            tests.append(_Restriction(SymbolPatternTest, pattern.test))
             pattern = pattern.pattern
         elif _is_named(pattern):
             pattern = pattern.pattern
@@ -229,19 +281,115 @@ def overlap_key(pattern) -> Optional[tuple]:
     return None
 
 
+def _head_name(head) -> Optional[str]:
+    return head.name if isinstance(head, Symbol) else None
+
+
+def element_discriminator(element) -> Optional[tuple]:
+    """
+    What a pattern for one argument says about the arguments that it matches,
+    in a way that is cheap to compare: ``("lit", key, head name)`` if it only
+    matches the literal with that ``literal_key``, ``("head", None, head name)``
+    if it only matches expressions with that head, and None if nothing is
+    known (``_``, ``f[x_]`` with an unknown head, ``Alternatives``, ...).
+    Restrictions (``Condition``, ``PatternTest``) only narrow what matches, so
+    they are ignored.
+    """
+    from mathics.core.definitions import literal_key
+
+    core, _ = strip_conditions(element)
+    if isinstance(core, AtomPattern):
+        return "lit", literal_key(core.atom), _head_name(core.atom.get_head())
+    if type(core) is OrderedExpressionPattern:
+        if core.isliteral:
+            return "lit", literal_key(core.expr), _head_name(core.expr.get_head())
+        head = core.head
+        if (
+            not core.attributes & (A_FLAT | A_ONE_IDENTITY)
+            and isinstance(head, AtomPattern)
+            and isinstance(head.atom, Symbol)
+        ):
+            return "head", None, head.atom.name
+        return None
+    if _is_blank(core) and core.target_head is not None:
+        return "head", None, core.target_head.name
+    return None
+
+
+def signature(pattern) -> Optional[tuple]:
+    """
+    ``(head name, number of arguments, discriminators)`` for a pattern that
+    only matches expressions with that Symbol as head, that number of
+    arguments, and arguments as the discriminators (see
+    ``element_discriminator()``) say. None for other patterns.
+    Patterns with a different signature that is not ``compatible()`` can not
+    match the same expression. The result is kept in the pattern.
+    """
+    try:
+        return pattern._specificity_signature
+    except AttributeError:
+        pass
+    key = overlap_key(pattern)
+    result = None
+    if key is not None and key != ("atom",):
+        core, _ = strip_conditions(pattern)
+        result = (
+            key[0],
+            key[1],
+            tuple(element_discriminator(element) for element in core.elements),
+        )
+    try:
+        pattern._specificity_signature = result
+    except AttributeError:
+        pass
+    return result
+
+
+def _discriminators_compatible(a: Optional[tuple], b: Optional[tuple]) -> bool:
+    if a is None or b is None:
+        return True
+    kind_a, key_a, head_a = a
+    kind_b, key_b, head_b = b
+    if kind_a == "lit" and kind_b == "lit":
+        return key_a == key_b
+    if head_a is None or head_b is None:
+        return True
+    return head_a == head_b
+
+
+def compatible(a: Optional[tuple], b: Optional[tuple]) -> bool:
+    """
+    False if the signatures `a` and `b` (see ``signature()``) show that no
+    expression matches both patterns.
+    """
+    if a is None or b is None:
+        return True
+    if a[0] != b[0] or a[1] != b[1]:
+        return False
+    return all(_discriminators_compatible(x, y) for x, y in zip(a[2], b[2]))
+
+
 def is_literal_pattern(pattern) -> bool:
     """True if `pattern`, without its conditions, is a literal."""
     core, _ = strip_conditions(pattern)
     return _is_literal(core)
 
 
-def _combine_conditions(core: Specificity, tests_a: tuple, tests_b: tuple):
+def _combine_conditions(
+    core: Specificity, tests_a: tuple, tests_b: tuple, core_a=None, core_b=None
+):
     """
     The relation of two patterns, given the relation of their patterns
-    without conditions and the conditions of each.
+    without conditions and the restrictions of each. A restriction that all
+    that the more specific pattern matches satisfies anyway, as
+    ``NumberQ`` for ``_Complex``, does not count.
     """
     if core is INCOMPARABLE:
         return INCOMPARABLE
+    if core is MORE_SPECIFIC and core_a is not None:
+        tests_b = tuple(t for t in tests_b if not _is_implied_by(t, core_a))
+    elif core is LESS_SPECIFIC and core_b is not None:
+        tests_a = tuple(t for t in tests_a if not _is_implied_by(t, core_b))
     a_has_b = all(any(test.sameQ(other) for other in tests_a) for test in tests_b)
     b_has_a = all(any(test.sameQ(other) for other in tests_b) for test in tests_a)
     if core is EQUAL:
@@ -505,7 +653,11 @@ def _compare(a, b, extra_tests_a: tuple = (), extra_tests_b: tuple = ()) -> Spec
     if absolute:
         return relation
     return _combine_conditions(
-        relation, tests_a + extra_tests_a, tests_b + extra_tests_b
+        relation,
+        tests_a + extra_tests_a,
+        tests_b + extra_tests_b,
+        core_a,
+        core_b,
     )
 
 
@@ -518,7 +670,7 @@ def rhs_tests(rule) -> tuple:
     tests = []
     replace = getattr(rule, "replace", None)
     while replace is not None and replace.has_form(SymbolCondition, 2):
-        tests.append(replace.elements[1])
+        tests.append(_Restriction(SymbolCondition, replace.elements[1]))
         replace = replace.elements[0]
     return tuple(tests)
 

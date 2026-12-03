@@ -18,7 +18,10 @@ The rules of the list are classified once, by their left-hand side:
   Flat or OneIdentity attributes and with a fixed number ``n`` of arguments
   (no sequence patterns, ``Optional``, ``OptionsPattern``, ...), possibly under
   ``Condition``. They can only match an expression with head ``h`` and ``n``
-  arguments.
+  arguments. If there are many of them, they are split further by one of
+  their arguments, the one that tells them apart best: a rule for ``h[x_, 5]``
+  is only a candidate for expressions whose second argument is 5, and one for
+  ``h[x_Integer, y_]``, for those whose first argument has head Integer.
 * everything else (``catch_all``): rules for which no cheap test says that
   they cannot match. These are always candidates, which is always safe.
 
@@ -34,7 +37,7 @@ It can be iterated, indexed and measured as the plain list of rules.
 """
 
 from bisect import bisect_left
-from typing import Iterable, Iterator, Optional
+from typing import Any, Iterable, Iterator, Optional
 
 from mathics.core.attributes import A_FLAT, A_ONE_IDENTITY
 from mathics.core.definitions import _has_only_plain_atoms, literal_key
@@ -42,7 +45,12 @@ from mathics.core.element import BaseElement
 from mathics.core.expression import Expression
 from mathics.core.pattern.base import AtomPattern
 from mathics.core.pattern.ordered import OrderedExpressionPattern
+from mathics.core.pattern.specificity import signature
 from mathics.core.symbols import Symbol
+
+# A group of keyed rules (same head and number of arguments) with fewer rules
+# than this is not split by the kind of one of its arguments.
+SUBINDEX_MIN_RULES = 8
 from mathics.core.systemsymbols import SymbolCondition
 
 
@@ -130,6 +138,7 @@ class RuleTable:
         "literals_first",
         "_literal",
         "_keyed",
+        "_subindex",
         "_catch_all",
         "_candidates",
     )
@@ -158,12 +167,17 @@ class RuleTable:
         self.literals_first = literals_first
         # literal_key -> [(position, left-hand side, rule)]
         self._literal: dict = {}
-        # (head name, arity) -> [(position, rule)]
+        # (head name, arity) -> [(position, rule, discriminators)]
         self._keyed: dict = {}
+        # (head name, arity) -> (argument, {kind of argument: [(position,
+        # rule)]}, [(position, rule) for the others]); for the large groups
+        self._subindex: dict = {}
         # [(position, rule)]
         self._catch_all: list = []
-        # (head name, arity) or None -> (rules, positions) of the keyed and
-        # catch_all rules for that key, in order; built when first needed.
+        # key -> (rules, positions) of the keyed and catch_all rules that are
+        # candidates for the expressions with that key, in order; built when
+        # first needed. The key is (head name, arity), or that with what the
+        # argument of the subindex is, or None.
         self._candidates: dict = {}
 
         for position, rule in enumerate(self.rules):
@@ -175,9 +189,18 @@ class RuleTable:
                 continue
             key = _head_name_and_arity(rule)
             if key is not None:
-                self._keyed.setdefault(key, []).append((position, rule))
+                sig = signature(rule.pattern)
+                kinds = (
+                    sig[2] if sig is not None and sig[:2] == key else (None,) * key[1]
+                )
+                self._keyed.setdefault(key, []).append((position, rule, kinds))
             else:
                 self._catch_all.append((position, rule))
+        for key, group in self._keyed.items():
+            if len(group) >= SUBINDEX_MIN_RULES and key is not None:
+                subindex = _split_group(key[1], group)
+                if subindex is not None:
+                    self._subindex[key] = subindex
 
     def __iter__(self) -> Iterator:
         return iter(self.rules)
@@ -208,18 +231,43 @@ class RuleTable:
         self.size = len(self.rules)
         return True
 
-    def _candidates_for(self, key: Optional[tuple]) -> tuple:
-        """The keyed rules for `key` and the catch_all rules, in order."""
-        candidates = self._candidates.get(key)
+    def _candidates_for(self, key: Optional[tuple], expression) -> tuple:
+        """
+        The keyed rules for `key` that may apply to `expression`, and the
+        catch_all rules, in order: ``(rules, positions)``.
+        """
+        subindex = self._subindex.get(key) if key is not None else None
+        if subindex is None:
+            cache_key = key
+            pairs = None
+        else:
+            argument, buckets, rest = subindex
+            element = expression.elements[argument]
+            by_literal: tuple[str, tuple[Any, ...]] | None = (
+                "lit",
+                literal_key(element),
+            )
+            by_head: tuple[str, str | None] | None = ("head", _head_name(element))
+            by_literal = by_literal if by_literal in buckets else None
+            by_head = by_head if by_head in buckets else None
+            cache_key = (key, by_literal, by_head)
+        candidates = self._candidates.get(cache_key)
         if candidates is None:
-            catch_all = self._catch_all
-            keyed = self._keyed.get(key, ()) if key is not None else ()
-            pairs = sorted(chain_pairs(catch_all, keyed), key=lambda pair: pair[0])
+            if subindex is None:
+                keyed = [(p, r) for p, r, _ in self._keyed.get(key, ())] if key else []
+            else:
+                keyed = list(rest)
+                for bucket_key in (by_literal, by_head):
+                    if bucket_key is not None:
+                        keyed.extend(buckets[bucket_key])
+            pairs = sorted(
+                chain_pairs(self._catch_all, keyed), key=lambda pair: pair[0]
+            )
             candidates = (
                 [rule for _, rule in pairs],
                 [position for position, _ in pairs],
             )
-            self._candidates[key] = candidates
+            self._candidates[cache_key] = candidates
         return candidates
 
     def rules_for(self, expression) -> list:
@@ -231,7 +279,7 @@ class RuleTable:
             key: Optional[tuple] = (expression.head.name, len(expression.elements))
         else:
             key = None
-        candidates = self._candidates_for(key)
+        candidates = self._candidates_for(key, expression)
 
         if self._literal:
             bucket = self._literal.get(literal_key(expression))
@@ -246,6 +294,50 @@ class RuleTable:
                         return [rule for _, rule in hits] + candidates[0]
                     return _merge(candidates, hits)[0]
         return candidates[0]
+
+
+def _head_name(expression) -> Optional[str]:
+    """The name of the head of `expression`, if it is a Symbol."""
+    head = expression.get_head()
+    return head.name if isinstance(head, Symbol) else None
+
+
+def _kind_key(kind: Optional[tuple]) -> Optional[tuple]:
+    """The key of the bucket for the discriminator `kind` of a rule's argument."""
+    if kind is None:
+        return None
+    if kind[0] == "lit":
+        return "lit", kind[1]
+    return ("head", kind[2]) if kind[2] is not None else None
+
+
+def _split_group(
+    arity: int, group: list[tuple[tuple[Any, ...], ...]]
+) -> Optional[tuple]:
+    """
+    Split a group of keyed rules by the argument that tells them apart best,
+    the one with the most different kinds among them. None if no argument has
+    at least two. See ``RuleTable._subindex``.
+    """
+    best, best_count = None, 1
+    for argument in range(arity):
+        kinds_candidate = {_kind_key(kinds[argument]) for _, _, kinds in group}
+        kinds_candidate.discard(None)
+        if len(kinds_candidate) > best_count:
+            best, best_count = argument, len(kinds_candidate)
+    if best is None:
+        return None
+    buckets: dict = {}
+    rest = []
+    for position, rule, kinds in group:
+        if kinds is None:
+            continue
+        bucket_key = _kind_key(kinds[best])
+        if bucket_key is None:
+            rest.append((position, rule))
+        else:
+            buckets.setdefault(bucket_key, []).append((position, rule))
+    return best, buckets, rest
 
 
 def chain_pairs(first, second):
