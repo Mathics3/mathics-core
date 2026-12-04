@@ -20,7 +20,7 @@ For implementation details, please refer to the <url>:Developers Guide:https://m
   <li>It is not open source; the source code is not available for study.
   <li>Its development is tightly controlled and centralized, and as such
   <li>hooking into different kinds of open-source packages that have been independently developed is harder and less controllable by developers
-  <li>Because \Wolfram Language has no standard programming definition, implementation details can be sketchy and left vague: the "standard" is however \Mathematica happens to work at the moment.
+  <li>Because \Wolfram Language has no standard programming definition, implementation details can be sketchy and left vague: the "standard" is how ever \Mathematica happens to work at the moment.
 </ul>
 
 Even if you are willing to pay hundreds of dollars for the software, you are limited in seeing what\'s going on "inside" the program if that is your interest.
@@ -44,7 +44,7 @@ Because \Mathics3 is written in Python, it uses Python\'s ecosystem libraries an
 And there are numerous libraries for handling Natural Language, Plotting, Graphics, Internationalization and Unicode (ICU), and so on.
 
 <i>Note added in 2026:</i>
-In retrospect, \Mathics3 has likely influenced several other excellent open-source \Mathematica implementations. And in turn, \Mathics3 has been influenced by these. So even if you don't use \Mathics3 but one of the other great open-source \Mathematica alternatives, chances are you may be using some idea inspired by this code or by an idea from one of the other open source implementations.
+In retrospect, \Mathics3 has likely influenced several other excellent open-source \Mathematica implementations. And in turn, \Mathics3 has been influenced by these. So even if you don't use \Mathics3 but one of the other great open-source \Mathematica alternatives, chances are you may be using some idea inspired by this code or by an idea from one of the other open-source implementations.
 
 </section>
 
@@ -66,6 +66,7 @@ Outside of the "core" \Mathics3 kernel (which has only a primitive command-line 
   <li>a <url>:Mathics3 module for NLP:https://pypi.org/project/pymathics-natlang/</url> (via <url>:nltk:https://www.nltk.org/</url>, <url>:spacy:https://spacy.io/</url>, and others)
   <li>a <url>:Mathics3 Debugger Module:https://pypi.org/project/Mathics3-trepan/</url> (experimental)
   <li>a <url>:A docker container:https://hub.docker.com/r/mathicsorg/mathics</url> which bundles many of the above
+  <li>a built-in <url>:Model Context Protocol (MCP):https://modelcontextprotocol.io/</url> server ('mathics3-mcp') included directly in 'mathics-core' for AI assistants and LLM agents
 </ul>
 
 We also provide better interaction with other Open-source projects like <url>:PassageMath:https://github.com/passagemath</url> and Open-source tools. For example, we might be able someday to roughly translate fragments into pure SymPy.
@@ -98,7 +99,7 @@ Subsequently, around mid-2020, it was picked up by the current developers, and t
 <section title="What is missing?">
 There are lots of ways in which \Mathics3 could still be improved. <url>:FUTURE.rst: https://github.com/Mathics3/mathics-core/blob/master/FUTURE.rst</url> has the current roadmap.
 
-However, many WMA Built-in functions have not been implemented. To get a list run:
+However, many WMA Built-in functions have not been implemented. To get a list, run:
 
 <console>   git grep -n "# TODO: " mathics/builtin</console>
 
@@ -114,7 +115,7 @@ Although we can always use help in Python programming, there are other ways to h
 <li>Ensure this document is complete and accurate. We could use help to ensure all of the Built-in functions are described properly and fully, and that they have a link to the corresponding Wiki, SymPy, WMA, and/or mpath links.</li>
 <li>Work on making a comprehensive list of missing or incomplete built-in functions.</li>
 Make sure the built-in summaries and examples are clear and useful.</li>
-<li>We could use help in LaTeX styling, and going over this document to remove overfull boxes and things of that nature. We could also use help and our use of Asymptote. The are some graphics primitives, such as for polyhedra, that haven't been implemented. Similar graphics options are sometimes missing in Asymptote that we have available in other graphics backends.</li>
+<li>We could use help in LaTeX styling and going over this document to remove overfull boxes and things of that nature. We could also use help with our use of Asymptote. There are some graphics primitives, such as for polyhedra, that haven't been implemented. Similar graphics options are sometimes missing in Asymptote that we have available in other graphics backends.</li>
 
 <li>Add another graphics backend: it could be a JavaScript library like <url>:jsfiddle: https://jsfiddle.net/.</li>
 
@@ -778,7 +779,7 @@ This tells \Mathics3 to replace every occurrence of 'f' with one (arbitrary) par
   >> f[a]
   = a ^ 2
 
-The definition of 'f' does not specify anything for two parameters, so any such call will stay unevaluated:
+The definition of 'f' does not specify anything for two parameters; therefore any such call will stay unevaluated:
   >> f[1, 2]
   = f[1, 2]
 
@@ -1086,10 +1087,10 @@ It is common to use scoping constructs for function definitions with local varia
 </section>
 
 <section title="Formatting Output">
-The way results are formatted for output in \Mathics3 is rather sophisticated; compatibility with \Mathematica is one of the design goals. It can be summed up in the following procedure:
+The way results are formatted for output in \Mathics3 is rather sophisticated; compatibility with \Mathematica is a design goal. It can be summed up in the following procedure:
 <ol>
-<li>The result of the query is calculated.
-<li>The result is stored in 'Out' (which '%' is a shortcut for).
+<li>A query result is calculated.
+<li>A result is stored in 'Out' (which '%' is a shortcut for).
 <li>Any 'Format' rules for the desired output form are applied to the result. In the console version of \Mathics3, the result is formatted as 'OutputForm'; 'MathMLForm' for the 'StandardForm' is used in the interactive Web version; and 'TeXForm' for the 'StandardForm' is used to generate the \LaTeX version of this documentation.
 <li>'MakeBoxes' is applied to the formatted result, again given either 'OutputForm', 'MathMLForm', or 'TeXForm' depending on the execution context of \Mathics3. This yields a new expression consisting of "box constructs".
 <li>The boxes are turned into an ordinary string and displayed in the console, sent to the browser, or written to the documentation \LaTeX file.
@@ -1480,12 +1481,12 @@ Let\'s play with dice in this example. A 'Dice' object shall represent the outco
   >> Dice[1, 6, 4, 4]
    = Dice[1, 6, 4, 4]
 
-Like in most games, the ordering of the individual throws does not matter. We can express this by making 'Dice' 'Orderless':
+As in most games, the ordering of the individual throws does not matter. We can express this by making 'Dice' 'Orderless':
   >> SetAttributes[Dice, Orderless]
   >> Dice[1, 6, 4, 4]
    = Dice[1, 4, 4, 6]
 
-A dice object shall be displayed as a rectangle with the given number of points in it, positioned like on a traditional dice:
+A dice object shall be displayed as a rectangle with the given number of points in it, positioned like on a traditional die:
   >> Format[Dice[n_Integer?(1 <= # <= 6 &)]] := Block[{p = 0.2, r = 0.05}, Graphics[{EdgeForm[Black], White, Rectangle[], Black, EdgeForm[], If[OddQ[n], Disk[{0.5, 0.5}, r]], If[MemberQ[{2, 3, 4, 5, 6}, n], Disk[{p, p}, r]], If[MemberQ[{2, 3, 4, 5, 6}, n], Disk[{1 - p, 1 - p}, r]], If[MemberQ[{4, 5, 6}, n], Disk[{p, 1 - p}, r]], If[MemberQ[{4, 5, 6}, n], Disk[{1 - p, p}, r]], If[n === 6, {Disk[{p, 0.5}, r], Disk[{1 - p, 0.5}, r]}]}, ImageSize ⇾ Tiny]]
   >> Dice[1]
    = -Graphics-
@@ -1563,7 +1564,7 @@ It is not very sophisticated from a mathematical point of view, but it\'s beauti
 
 Note: there are rudimentary interfaces to <url>:Jupyter:https://pypi.org/project/mathics3-jupyter-kernel/</url> and <url>:JupyterLite:https://pypi.org/project/mathics3-notebook-frontends/</url>.
 
-Historically, the browser-based interface was written in Jupyter. Currently this is based on the long-term release (LTS) of Django, version 4.x.
+Historically, the browser-based interface was written in Jupyter. Currently this is based on the long-term release (LTS) of Django, version 6.x.
 
 When you enter Mathics3 in the top after the Mathics3 logo and the word "Mathics3," you'll see a <i>menubar</i>.
 
@@ -1594,6 +1595,8 @@ Assuming you are running locally or on a host called 'localhost' using the defau
   </ul>
   <dt><url>http://localhost:8000/doc</url>
   <dd>An online formatted version of the documentation, which includes this text. You can see this as a right-side frame of the main page when clicking "?" in the upper-right corner.
+  <dt><url>http://localhost:8000/ajax/completions/</url>
+  <dd>A JSON endpoint returning built-in 'System`' symbols, loaded \Mathics3 extension symbols, session-defined 'Global`' symbols, call signatures, and summary documentation used by the interactive autocompletion and signature help engine.
 </dl>
 </section>
 <section title="Saving, Loading, and Deleting Worksheets">
@@ -1670,6 +1673,18 @@ There are some keyboard commands you can use in the Django-based Web interface o
   <dt>'Ctrl+O'</dt>
   <dd>Open worksheet</dd>
 
+  <dt>'Tab' or 'Return' (when completion menu is open)</dt>
+  <dd>Inserts the highlighted completion candidate. If the symbol has function call signatures, 'Func[]' is inserted with the cursor positioned inside the brackets. When the popup is not open, pressing 'Tab' after a symbol prefix opens the completion menu (or completes immediately if there is a single match).</dd>
+
+  <dt>'Ctrl+Space'</dt>
+  <dd>Opens the interactive autocompletion menu at the current cursor position.</dd>
+
+  <dt>'Up' / 'Down' (when completion menu is open)</dt>
+  <dd>Navigates through the list of matching symbol and function completions.</dd>
+
+  <dt>'Esc'</dt>
+  <dd>Dismisses the autocompletion popup and signature help tooltip.</dd>
+
   <dt>'Right-click' on MathML output</dt>
   <dd>Opens MathJax Menu</dd>
 </dl>
@@ -1679,6 +1694,93 @@ Of special note is the last item on the list: right-click to open the MathJax me
 Keyboard command behavior depends on the browser used, the operating system, desktop settings, and customization. We hook into the desktop "Open the current document" and "Save the current document" functions that many desktops provide. For example see: <url>:Finding keyboard shortcuts: https://help.ubuntu.com/community/KeyboardShortcuts#Finding_keyboard_shortcuts</url>
 
 Often, these shortcut keyboard commands are only recognized when a text field has focus; otherwise, the browser might do some browser-specific actions, like setting a bookmark, etc.
+
+</section>
+
+<section title="Interactive Autocompletion, Signature Help, and Bracket Closing">
+
+The query input cells in the Django-based Web interface provide live interactive autocompletion (IntelliSense), call-signature tooltips, and automatic bracket closing:
+
+<subsection title="Interactive Autocompletion">
+
+As you type a symbol prefix in an input cell (for example, 'Int'), a popup menu appears anchored below the cursor with matching symbols from 'System`', loaded \Mathics3 modules, and your current session\'s 'Global`' definitions (such as 'Integrate[f_, x_]', 'IntegerQ[expr_]', 'Intersection[list1_, list2_, ...]', and 'Integers'). Each item displays a badge ('fn' for functions or 'sym' for constants and variables), its primary call signature, and a one-line summary description.
+
+</subsection>
+
+<subsection title="Smart Call Insertion and Signature Help">
+
+Navigating with the 'Up'/'Down' arrow keys and pressing 'Tab' or 'Return' (or clicking an entry) inserts the symbol. For functions with call signatures, \Mathics3 automatically inserts the opening and closing square brackets (for example, 'Integrate[]'), places the cursor inside the brackets, and displays a floating <em>Signature Help</em> tooltip above the enclosing '[' showing the function\'s call patterns and parameter descriptions while you type the arguments.
+
+</subsection>
+
+<subsection title="Automatic Bracket Closing and Step-Over">
+
+Typing an opening bracket '[', '{', or '(' in a code cell automatically inserts the matching closing bracket ']', '}', or ')' and keeps the cursor between them (for example, typing 'Sin[' inside 'Integrate[]' produces 'Integrate[Sin[]]' with the cursor inside 'Sin[...]'). Typing the closing bracket ']', '}', or ')' when the cursor is already immediately before it steps over the closing character instead of inserting a duplicate bracket.
+
+</subsection>
+
+</section>
+
+</chapter>
+
+<chapter title="Model Context Protocol (MCP) Server">
+
+\Mathics3 includes a built-in, zero-dependency <url>:Model Context Protocol (MCP):https://modelcontextprotocol.io/</url> server ('mathics3-mcp') implemented using only the Python standard library and \Mathics3\'s core symbolic engine. It enables AI assistants and LLM clients (such as Claude Desktop, Cursor, OpenCode, and VS Code MCP extensions) to evaluate Wolfram Language expressions and exact symbolic calculus over JSON-RPC 2.0 standard input/output ('stdio').
+
+<section title="Launching the MCP Server">
+
+Once 'mathics-core' is installed, the MCP server can be started either via the 'mathics3-mcp' console entry point or via Python\'s '-m' module flag:
+
+<console>
+$ mathics3-mcp
+</console>
+
+or:
+
+<console>
+$ python -m mathics.mcp_server
+</console>
+
+The server automatically detects both newline-delimited JSON-RPC 2.0 messages and binary 'Content-Length' framed messages on 'stdin' and responds using the matching framing mode on 'stdout'.
+
+To register 'mathics3-mcp' in an MCP client configuration file (such as 'claude_desktop_config.json' or 'mcp.json'), add:
+
+<console>
+{
+  "mcpServers": {
+    "mathics3": {
+      "command": "mathics3-mcp",
+      "args": []
+    }
+  }
+}
+</console>
+
+</section>
+
+<section title="Available MCP Tools">
+
+The 'mathics3-mcp' server exposes the following tools in its 'TOOLS_SPEC' catalog:
+
+<dl>
+  <dt>'wolfram_eval'</dt>
+  <dd>Evaluates any Wolfram Language expression ('code') in a persistent 'MathicsSession'. Returns the exact result in 'InputForm', optional 'TeXForm' (LaTeX) rendering ('include_tex', enabled by default), and any printed output or warning messages.</dd>
+
+  <dt>'wolfram_integrate'</dt>
+  <dd>Computes indefinite, definite, or improper integrals for an integrand 'expr' with respect to 'var' (default: 'x'), with optional 'lower' and 'upper' limits and optional arbitrary-precision numeric evaluation ('numeric_precision' decimal digits).</dd>
+
+  <dt>'wolfram_contour_integrate'</dt>
+  <dd>Computes a closed circular contour integral around '|var - center| = radius' on the Riemann sphere via Ostrogradsky-Hermite reduction and Cauchy-Lagrange residues ('expr', 'var', 'center', 'radius').</dd>
+
+  <dt>'wolfram_residue'</dt>
+  <dd>Computes the Cauchy-Lagrange residue 'Residue[expr, {var, pole}]' at any finite complex pole or at 'Infinity'.</dd>
+
+  <dt>'wolfram_pade_approximant'</dt>
+  <dd>Computes the exact rational Padé approximant of degree '[m/n]' for 'expr' with respect to 'var' about expansion point 'x0' ('m >= 0', 'n >= 0').</dd>
+
+  <dt>'wolfram_reset_session'</dt>
+  <dd>Resets the persistent \Mathics3 session, clearing all user-defined symbols and rules in 'Global`'.</dd>
+</dl>
 
 </section>
 

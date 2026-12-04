@@ -23,6 +23,7 @@ from mathics.core.atoms import (
     Integer10,
     IntegerM1,
     Number,
+    PrecisionReal,
     Rational,
     Real,
     String,
@@ -91,6 +92,9 @@ from mathics.eval.numbers.calculus.integrators import (
     _internal_adaptative_simpsons_rule,
     decompose_domain,
     eval_D_to_Integral,
+)
+from mathics.eval.numbers.calculus.projective_integrator import (
+    eval_projective_integrate,
 )
 from mathics.eval.numbers.calculus.series import (
     build_series,
@@ -1124,8 +1128,10 @@ class Integrate(SympyFunction):
             else:
                 vars.append((x, a, b))
         try:
+            proj_result = eval_projective_integrate(f_sympy, vars)
+            if proj_result is not None:
+                return from_sympy(proj_result)
             sympy_result = tracing.run_sympy(sympy.integrate, f_sympy, *vars)
-            pass
         except sympy.PolynomialError:
             return
         except ValueError:
