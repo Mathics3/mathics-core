@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-Stored values such as f[1] = a are found through an index
-(LiteralRuleIndex), which needs the sort keys of the rules to hash.
+Stored values such as f[1] = a are found through the literal rules of the
+RuleTable of the definition, without looking at every stored value. Also, the
+sort keys of rules must hash.
 """
 
 from test.helper import check_evaluation, session
@@ -23,7 +24,8 @@ def test_stored_values_are_found_through_the_index(monkeypatch):
     )
     definition = session.definitions.get_definition("Global`lriF")
     values = definition.get_values_list("downvalues")
-    assert definition._get_literal_index("downvalues", values) is not None
+    table = definition._get_rule_table("downvalues", values)
+    assert table._literal, "The stored values should be in the literal rules"
 
     calls = [0]
     original = Expression.sameQ
