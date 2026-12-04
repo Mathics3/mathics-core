@@ -5,7 +5,6 @@ groups of `Definitions`.
 
 import base64
 import bisect
-import os
 import os.path as osp
 import pickle
 import re
@@ -50,13 +49,9 @@ OUTPUT_FORMS: set[Symbol] = set()
 # OUTPUT_FORMS.update(PRINT_FORMS)
 
 
-# Experimental: when True, the rules of a definition are ordered by their
-# specificity (see ``mathics.core.pattern.specificity`` and
-# ``insert_rule_by_specificity()``) instead of by ``pattern_precedence``.
-# It can be set with the environment variable MATHICS3_RULE_ORDER=specificity.
-# The rules of the builtin symbols are not changed if they are loaded from the
-# cache of the builtin definitions.
-ORDER_BY_SPECIFICITY: bool = os.environ.get("MATHICS3_RULE_ORDER", "") == "specificity"
+# Attributes that Definition had before and that are not used any more; they
+# may be in the state of a Definition that was pickled.
+_REMOVED_SLOTS = frozenset({"_literal_index", "rule_index"})
 
 
 class Definition:
@@ -72,7 +67,6 @@ class Definition:
     # Benchmarking is not showing a visible improvement here. So this may be wishful thinking.
     # We may remove the below assignment if it causes a problem.
     __slots__ = (
-        "_literal_index",
         "_overlap_groups",
         "_rule_tables",
         "attributes",
@@ -87,7 +81,6 @@ class Definition:
         "nvalues",
         "options",
         "ownvalues",
-        "rule_index",
         "subvalues",
         "symbol",
         "upvalues",
@@ -106,14 +99,12 @@ class Definition:
         rules_dict = rules_dict or {}
 
         # Built lazily for rule lists that are large enough to benefit.
-        self._literal_index: dict | None = None
-
-        # Used when ORDER_BY_SPECIFICITY: for each rule list, the groups of
-        # its rules that may overlap, see ``OverlapGroups``.
+        # For each rule list, the groups of its rules that may overlap, see
+        # ``OverlapGroups``.
         self._overlap_groups: dict | None = None
 
-        # Used when ORDER_BY_SPECIFICITY: for each rule list, the ``RuleTable``
-        # used to find the rules that may apply to an expression.
+        # For each rule list, the ``RuleTable`` used to find the rules that may
+        # apply to an expression.
         self._rule_tables: dict | None = None
 
         self.attributes = attributes
@@ -128,12 +119,6 @@ class Definition:
         self.nvalues = rules_dict.get("nvalues", [])
         self.options: dict[str, BaseElement] = rules_dict.get("options", {})
         self.ownvalues = rules_dict.get("ownvalues", [])
-
-        # For each rule list, an index of its unconditional rules by the
-        # fingerprint of their patterns, see ``insert_rule()``. It belongs to
-        # the list object it was built for and is rebuilt when the list is
-        # replaced.
-        self.rule_index: dict[str, tuple[list, dict]] = {}
 
         self.subvalues = rules_dict.get("subvalues", [])
         self.symbol = Symbol(name)
@@ -153,6 +138,16 @@ class Definition:
         )
         return repr_str
 
+    def __setstate__(self, state) -> None:
+        """
+        Restore a pickled Definition, also one that was pickled by a version
+        that had the attributes in ``_REMOVED_SLOTS``.
+        """
+        slots = state[1] if isinstance(state, tuple) else state
+        for name, value in (slots or {}).items():
+            if name not in _REMOVED_SLOTS:
+                setattr(self, name, value)
+
     def add_rule(self, rule: BaseRule) -> bool:
         """Add a rule to one of the Rule lists. The specific rule list is
         selected using `determine_value_role().`
@@ -167,15 +162,10 @@ class Definition:
         Add `rule` to the set of rules in the field with the attribute `rule_list_name`
         """
         values = self.get_values_list(rule_list_name)
-        if ORDER_BY_SPECIFICITY:
-            how = insert_rule_by_specificity(
-                values, rule, self._get_overlap_groups(rule_list_name, values)
-            )
-            self._update_rule_table(rule_list_name, values, rule, how)
-            return True
-        length = len(values)
-        insert_rule(values, rule, self.get_rule_index(rule_list_name, values))
-        self._update_literal_index(rule_list_name, values, rule, len(values) == length)
+        how = insert_rule_by_specificity(
+            values, rule, self._get_overlap_groups(rule_list_name, values)
+        )
+        self._update_rule_table(rule_list_name, values, rule, how)
         return True
 
     def get_rules_for(
@@ -183,22 +173,16 @@ class Definition:
     ) -> Iterable[BaseRule]:
         """
         Return, in the order they are to be tried, the rules of the list
-        `rule_list_name` that may apply to `expression`. Rules whose
-        left-hand side is a literal expression (stored values such as
-        f[1] = a) are found through an index (see ``LiteralRuleIndex``);
-        only the one that is SameQ to `expression`, if any, is returned
-        among them.
+        `rule_list_name` that may apply to `expression`. For a long list, a
+        ``RuleTable`` is used to leave out the rules that can not apply: those
+        for another head or number of arguments, or for other literals or kinds
+        of argument, and the stored values (such as ``f[1] = a``) that are not
+        SameQ to `expression`.
         """
         values = self.get_values_list(rule_list_name)
-        if len(values) < LITERAL_INDEX_MIN_RULES:
+        if len(values) < RULE_TABLE_MIN_RULES:
             return values
-        if ORDER_BY_SPECIFICITY:
-            # The literal index assumes a list ordered by pattern_precedence.
-            return self._get_rule_table(rule_list_name, values).rules_for(expression)
-        index = self._get_literal_index(rule_list_name, values)
-        if index is None:
-            return values
-        return index.rules_for(expression)
+        return self._get_rule_table(rule_list_name, values).rules_for(expression)
 
     def _get_rule_table(self, rule_list_name: str, values: list[BaseRule]):
         """
@@ -254,7 +238,7 @@ class Definition:
         cache = getattr(self, "_overlap_groups", None)
         if cache is None:
             cache = self._overlap_groups = {}
-        if len(values) < LITERAL_INDEX_MIN_RULES:
+        if len(values) < RULE_TABLE_MIN_RULES:
             # Not worth it for a few rules, as the values of a variable.
             cache.pop(rule_list_name, None)
             return None
@@ -262,64 +246,6 @@ class Definition:
         if groups is None or not groups.is_valid_for(values):
             groups = cache[rule_list_name] = OverlapGroups.build(values)
         return groups
-
-    def _get_literal_index(
-        self, rule_list_name: str, values: list[BaseRule]
-    ) -> Optional["LiteralRuleIndex"]:
-        """
-        The literal index of `values`, the rule list `rule_list_name`,
-        built when first needed. None when the list can not be indexed.
-        """
-        cache = self._literal_index
-        if cache is None:
-            cache = self._literal_index = {}
-
-        entry = cache.get(rule_list_name)
-        if entry is not None and entry[0] is values:
-            return entry[1]
-        index = LiteralRuleIndex.build(values)
-        cache[rule_list_name] = (values, index)
-        return index
-
-    def _update_literal_index(
-        self,
-        rule_list_name: str,
-        values: list[BaseRule],
-        rule: BaseRule,
-        replaced: bool,
-    ) -> None:
-        """
-        Keep the literal index of `values` right after `rule` was inserted;
-        `replaced` tells whether it took the place of an existing rule.
-        """
-        cache = self._literal_index
-        if not cache or rule_list_name not in cache:
-            return
-        values_indexed, index = cache[rule_list_name]
-        if values_indexed is not values or index is None:
-            return
-        if not (is_literal_rule(rule) and index.add(rule, replaced)):
-            del cache[rule_list_name]
-
-    def get_rule_index(self, rule_list_name: str, values: list[BaseRule]) -> dict:
-        """
-        Return the index of the unconditional rules in `values`, the rule
-        list `rule_list_name`, by pattern fingerprint.
-        """
-        if not hasattr(self, "rule_index"):
-            # A Definition pickled before rule_index existed.
-            self.rule_index = {}
-        indexed = self.rule_index.get(rule_list_name)
-        if indexed is not None and indexed[0] is values:
-            return indexed[1]
-        index: dict[Hashable, list[BaseRule]] = {}
-        for existing in values:
-            if not is_conditional_rule(existing):
-                index.setdefault(pattern_fingerprint(existing.pattern.expr), []).append(
-                    existing
-                )
-        self.rule_index[rule_list_name] = (values, index)
-        return index
 
     def get_values_list(self, rule_list_name: str) -> list[BaseRule]:
         """Return a Rule value lists"""
@@ -343,8 +269,6 @@ class Definition:
             for index, existing in enumerate(values):
                 if existing.pattern.expr.sameQ(lhs):
                     del values[index]
-                    if self._literal_index is not None:
-                        self._literal_index.pop(position, None)
                     overlap_groups = getattr(self, "_overlap_groups", None)
                     if overlap_groups is not None:
                         overlap_groups.pop(position, None)
@@ -1284,16 +1208,17 @@ def pattern_fingerprint(expr: BaseElement) -> Hashable:
     )
 
 
-def insert_rule(
-    values: list[BaseRule], rule: BaseRule, index: dict | None = None
-) -> None:
+def insert_rule(values: list[BaseRule], rule: BaseRule) -> None:
     """
-    Add a new rule inside a list of values.
-    Rules are sorted in a way that the first elements
-    in value list have more priority in evaluation.
+    Add a new rule inside a list of format values.
+    Rules are sorted by ``pattern_precedence``, so that the first elements
+    in the list have more priority in evaluation.
     If there is an existent rule in `values` with
     the same pattern than `rule`,  `rule` takes its
     place.
+
+    The other lists of values are ordered by specificity instead, see
+    ``insert_rule_by_specificity()``.
 
     Parameters
     ----------
@@ -1301,69 +1226,22 @@ def insert_rule(
         A list of rules.
     rule : Rule
         A new rule.
-    index : dict, optional
-        The unconditional rules of `values` by pattern fingerprint, as
-        built by ``Definition.get_rule_index()``; kept up to date here.
-        With it, `rule` is compared only with the rules whose patterns
-        have its fingerprint. Without it, with every rule in `values`,
-        which makes building a definition of n rules take O(n^2) time.
-
     """
 
     # If the rule is not conditional, and there are
     # equivalent rules which are not conditional either,
     # remove them.
     if not is_conditional_rule(rule):
-        if index is None:
-            for position, existing in enumerate(values):
-                if is_conditional_rule(existing):
-                    continue
-                if existing.pattern.sameQ(rule.pattern):
-                    del values[position]
-                    break
-        else:
-            bucket = index.setdefault(pattern_fingerprint(rule.pattern.expr), [])
-            for existing in list(bucket):
-                if existing.pattern.sameQ(rule.pattern):
-                    bucket.remove(existing)
-                    found = find_rule(values, existing)
-                    if found is not None:
-                        del values[found]
-                        break
-                    # `existing` was removed from `values` some other way
-                    # (e.g. by Unset); look further.
-            bucket.append(rule)
+        for position, existing in enumerate(values):
+            if is_conditional_rule(existing):
+                continue
+            if existing.pattern.sameQ(rule.pattern):
+                del values[position]
+                break
 
     # use insort_left to guarantee that if equal rules exist, newer rules will
-    # get higher precedence by being inserted before them. see DownValues[].
+    # get higher precedence by being inserted before them.
     bisect.insort_left(values, rule, key=lambda x: x.pattern_precedence)
-
-
-def find_rule(values: list[BaseRule], rule: BaseRule) -> int | None:
-    """
-    Return the position of the very object `rule` in `values`, or None.
-    `values` is normally sorted by ``pattern_precedence`` (``insert_rule()``
-    keeps it so), and then only the rules with the precedence of `rule`
-    are looked at.
-    """
-    precedence = rule.pattern_precedence
-    try:
-        start = bisect.bisect_left(
-            values, precedence, key=lambda x: x.pattern_precedence
-        )
-        end = bisect.bisect_right(
-            values, precedence, lo=start, key=lambda x: x.pattern_precedence
-        )
-    except TypeError:
-        start, end = 0, 0
-    for position in range(start, end):
-        if values[position] is rule:
-            return position
-    # Not sorted, e.g. after DownValues[f] = {...}: look everywhere.
-    for position, existing in enumerate(values):
-        if existing is rule:
-            return position
-    return None
 
 
 # What ``insert_rule_by_specificity()`` returns when the rule was a literal that
@@ -1669,7 +1547,7 @@ def insert_rule_by_specificity(
 
 
 # Rule lists shorter than this are just scanned.
-LITERAL_INDEX_MIN_RULES = 8
+RULE_TABLE_MIN_RULES = 8
 
 # At most this many tokens of an expression go into its literal key.
 LITERAL_KEY_LIMIT = 64
@@ -1714,127 +1592,6 @@ def _has_only_plain_atoms(expr: BaseElement) -> bool:
     return _has_only_plain_atoms(expr.get_head()) and all(
         _has_only_plain_atoms(element) for element in expr.get_elements()
     )
-
-
-def is_literal_rule(rule: BaseRule) -> bool:
-    """
-    True for an unconditional rewrite rule whose left-hand side is a
-    literal expression made of symbols, integers and strings, under a head
-    that is not Orderless, Flat or OneIdentity. Such a rule applies to an
-    expression exactly when the expression is SameQ to its left-hand side,
-    that is, when they have the same literal_key and are SameQ.
-    """
-    from mathics.core.pattern.ordered import OrderedExpressionPattern
-
-    if not isinstance(rule, RewriteRule) or rule.replace.has_form(SymbolCondition, 2):
-        return False
-    pattern = rule.pattern
-    return (
-        type(pattern) is OrderedExpressionPattern
-        and getattr(pattern, "isliteral", False)
-        and _has_only_plain_atoms(pattern.expr)
-    )
-
-
-class LiteralRuleIndex:
-    """
-    An index of the literal rules (see ``is_literal_rule``) of a rule list,
-    by the literal_key of their left-hand sides, together with the list of
-    the other rules in their order.
-
-    Evaluation tries the rules of a list in order and applies the first one
-    that matches. Of the literal rules, only one SameQ to the expression
-    can match, so it is enough to try that one, at its place among the
-    other rules. Its place is found from the sort keys
-    (``pattern_precedence``) by which ``insert_rule`` keeps the list
-    ordered. So the index is only built for a list in that order, and where
-    no literal rule shares its sort key with another rule.
-
-    The order of the literal rules among themselves does not matter, since
-    at most one of them matches. The order of all the other rules,
-    including those that share a sort key and so stay in the order in which
-    they were assigned, is the order of the list itself.
-    """
-
-    def __init__(self, table: dict, others: list, other_keys: list):
-        self.table = table
-        self.others = others
-        self.other_keys = other_keys
-        self.other_key_set = set(other_keys)
-
-    @classmethod
-    def build(cls, values: list[BaseRule]) -> Optional["LiteralRuleIndex"]:
-        """The index of `values`, or None if it can not be indexed."""
-        try:
-            keys = [rule.pattern_precedence for rule in values]
-            if any(later < earlier for earlier, later in pairwise(keys)):
-                return None
-            table: dict[tuple, list[BaseRule]] = {}
-            others: list[BaseRule] = []
-            other_keys: list = []
-            # The sort keys of the literal rules; many literal rules
-            # (f[1], f[2], ...) share one. It is only checked against the
-            # keys of the other rules: a literal rule whose place among them
-            # the keys do not decide makes the list not indexed.
-            literal_precedences = set()
-            for rule, key in zip(values, keys):
-                if is_literal_rule(rule):
-                    table.setdefault(literal_key(rule.pattern.expr), []).append(rule)
-                    literal_precedences.add(key)
-                else:
-                    others.append(rule)
-                    other_keys.append(key)
-            if not literal_precedences.isdisjoint(other_keys):
-                return None
-        except TypeError:
-            # sort keys that do not compare or hash
-            return None
-        return cls(table, others, other_keys)
-
-    def rules_for(self, expression: BaseElement) -> Iterable[BaseRule]:
-        """The rules to try on `expression`, in order."""
-        if not self.table:
-            return self.others
-        bucket = self.table.get(literal_key(expression))
-        if bucket:
-            for rule in bucket:
-                if rule.pattern.expr.sameQ(expression):
-                    position = bisect.bisect_left(
-                        self.other_keys, rule.pattern_precedence
-                    )
-                    if position == 0:
-                        return chain((rule,), self.others)
-                    return chain(
-                        islice(self.others, position),
-                        (rule,),
-                        islice(self.others, position, None),
-                    )
-        return self.others
-
-    def add(self, rule: BaseRule, replaced: bool) -> bool:
-        """
-        Record the literal rule `rule`, just inserted in the list; if
-        `replaced`, it took the place of a rule with the same left-hand
-        side. Return False if the index can not follow the change and must
-        be rebuilt.
-        """
-        try:
-            if rule.pattern_precedence in self.other_key_set:
-                return False
-        except TypeError:
-            return False
-        bucket = self.table.setdefault(literal_key(rule.pattern.expr), [])
-        kept = [
-            existing
-            for existing in bucket
-            if not existing.pattern.expr.sameQ(rule.pattern.expr)
-        ]
-        if replaced and len(kept) == len(bucket):
-            # The rule replaced was not one of the indexed ones.
-            return False
-        kept.append(rule)
-        bucket[:] = kept
-        return True
 
 
 def merge_definitions(candidates: list[Definition]) -> Definition:
@@ -1917,6 +1674,11 @@ def load_builtin_definitions(
         builtin_dates = [
             get_file_time(module.__file__) for module in mathics3_builtins_modules
         ]
+        # The order of the rules in a definition also depends on how they
+        # are inserted, so a cache from before a change of that is not valid.
+        from mathics.core.pattern import specificity
+
+        builtin_dates += [get_file_time(__file__), get_file_time(specificity.__file__)]
         builtin_time = max(builtin_dates)
         if get_file_time(builtin_filename) > builtin_time:
             with open(builtin_filename, "rb") as builtin_file:

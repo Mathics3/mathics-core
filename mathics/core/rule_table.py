@@ -183,9 +183,9 @@ class RuleTable:
         for position, rule in enumerate(self.rules):
             lhs = _literal_lhs(rule)
             if lhs is not None:
-                key_lhs = literal_key(lhs)
-                if key_lhs is not None:
-                    self._literal.setdefault(key_lhs, []).append((position, lhs, rule))
+                self._literal.setdefault(literal_key(lhs), []).append(
+                    (position, lhs, rule)
+                )
                 continue
             key = _head_name_and_arity(rule)
             if key is not None:
@@ -330,8 +330,6 @@ def _split_group(
     buckets: dict = {}
     rest = []
     for position, rule, kinds in group:
-        if kinds is None:
-            continue
         bucket_key = _kind_key(kinds[best])
         if bucket_key is None:
             rest.append((position, rule))

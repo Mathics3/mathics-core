@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Tests for mathics.core.pattern.specificity and for the order of the rules
-of a definition when ORDER_BY_SPECIFICITY is set.
+of a definition.
 """
 
 import itertools
@@ -9,7 +9,6 @@ import random
 
 import pytest
 
-import mathics.core.definitions as definitions
 from mathics.core.definitions import OverlapGroups, insert_rule_by_specificity
 from mathics.core.pattern.base import BasePattern
 from mathics.core.pattern.specificity import (
@@ -355,8 +354,7 @@ def test_unusable_groups_for_a_list_not_ordered_that_way():
     assert len(values) == 3
 
 
-def test_definitions_in_specificity_order(monkeypatch):
-    monkeypatch.setattr(definitions, "ORDER_BY_SPECIFICITY", True)
+def test_definitions_in_specificity_order():
     session.evaluate("Clear[ff]")
     try:
         session.evaluate("ff[x_] := general")
@@ -387,9 +385,8 @@ def test_definitions_in_specificity_order(monkeypatch):
         session.evaluate("Clear[ff]")
 
 
-def test_conditional_rhs_counts_as_a_condition(monkeypatch):
+def test_conditional_rhs_counts_as_a_condition():
     """`f[7] := value /; test` goes before a rule `f[7] = value` already there."""
-    monkeypatch.setattr(definitions, "ORDER_BY_SPECIFICITY", True)
     session.evaluate("ClearAll[cc]")
     try:
         session.evaluate("cc[7] = stored")
@@ -404,9 +401,8 @@ def test_conditional_rhs_counts_as_a_condition(monkeypatch):
         session.evaluate("ClearAll[cc]")
 
 
-def test_a_rule_with_the_same_pattern_but_other_kind_is_replaced(monkeypatch):
+def test_a_rule_with_the_same_pattern_but_other_kind_is_replaced():
     """After SetAttributes[f, Flat] the pattern of f[1] is not a literal."""
-    monkeypatch.setattr(definitions, "ORDER_BY_SPECIFICITY", True)
     session.evaluate("ClearAll[fl, fo]")
     try:
         session.evaluate("fl[1] = a; fl[2] = b; SetAttributes[fl, Flat]; fl[1] = c")
@@ -430,9 +426,8 @@ def test_deferred_patterns_are_compared():
     assert compare_patterns(a, c) is INCOMPARABLE
 
 
-def test_rule_table_of_a_definition_follows_the_changes(monkeypatch):
+def test_rule_table_of_a_definition_follows_the_changes():
     """In specificity order, the rules are found through a RuleTable."""
-    monkeypatch.setattr(definitions, "ORDER_BY_SPECIFICITY", True)
     session.evaluate("ClearAll[tt]")
     try:
         session.evaluate("Do[tt[i] = i, {i, 30}]; tt[x_] := general[x]")
@@ -464,8 +459,7 @@ def test_rule_table_of_a_definition_follows_the_changes(monkeypatch):
         session.evaluate("ClearAll[tt]")
 
 
-def test_memoized_function_in_specificity_order(monkeypatch):
-    monkeypatch.setattr(definitions, "ORDER_BY_SPECIFICITY", True)
+def test_memoized_function_in_specificity_order():
     session.evaluate("ClearAll[fibm]")
     try:
         session.evaluate("fibm[0] = 0; fibm[1] = 1;")
