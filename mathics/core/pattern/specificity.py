@@ -93,11 +93,11 @@ class _Restriction:
     of a ``Condition`` or the function of a ``PatternTest``.
     """
 
-    __slots__ = ("kind", "expr")
+    __slots__ = ("expr", "kind")
 
     def __init__(self, kind: Symbol, expr) -> None:
-        self.kind = kind
         self.expr = expr
+        self.kind = kind
 
     def sameQ(self, other: "_Restriction") -> bool:
         return self.kind is other.kind and self.expr.sameQ(other.expr)
@@ -105,7 +105,7 @@ class _Restriction:
 
 # The heads whose expressions are known to satisfy a function used in a
 # PatternTest: ``_Complex`` is more specific than ``_?NumberQ``.
-_KNOWN_TESTS = {
+_KNOWN_TESTS: dict[str, tuple[str, ...]] = {
     "System`NumberQ": ("Integer", "Rational", "Real", "Complex"),
     "System`IntegerQ": ("Integer",),
     "System`StringQ": ("String",),
@@ -265,7 +265,7 @@ def _fixed_arity_expression(pattern) -> bool:
     return True
 
 
-def overlap_key(pattern) -> Optional[tuple]:
+def overlap_key(pattern) -> tuple | None:
     """
     A hashable key such that patterns with different keys, none of them None,
     can not match the same expression. None means that nothing is known:
@@ -281,11 +281,11 @@ def overlap_key(pattern) -> Optional[tuple]:
     return None
 
 
-def _head_name(head) -> Optional[str]:
+def _head_name(head) -> str | None:
     return head.name if isinstance(head, Symbol) else None
 
 
-def element_discriminator(element) -> Optional[tuple]:
+def element_discriminator(element) -> tuple | None:
     """
     What a pattern for one argument says about the arguments that it matches,
     in a way that is cheap to compare: ``("lit", key, head name)`` if it only
