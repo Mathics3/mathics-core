@@ -4,6 +4,10 @@
 
 Improve Monomial ordering.
 
+### New Builtins
+
+1.  `DiscreteRiccatiSolve` for numerical matrices
+
 ### Bugs Fixed
 
 1.  [\#2003](https://github.com/Mathics3/mathics-core/issues/2003) `Riffle[{a}, x]` gives `{a}`: a non-list separator is inserted only between elements

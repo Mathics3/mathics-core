@@ -23,6 +23,7 @@ from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
 from mathics.core.number import is_inexact
 from mathics.core.symbols import SymbolList
+from mathics.eval.numbers.linalg import eval_DiscreteRiccatiSolve
 from mathics.eval.numbers.linalg_modular import (
     get_prime_modulus,
     inverse_mod,
@@ -91,6 +92,55 @@ class Det(Builtin):
             return
         det = matrix.det()
         return from_sympy(det)
+
+
+class DiscreteRiccatiSolve(Builtin):
+    """
+    <url>:Discrete-time algebraic Riccati equation:https://en.wikipedia.org/wiki/Algebraic_Riccati_equation</url> \
+    (<url>:WMA link:https://reference.wolfram.com/language/ref/DiscreteRiccatiSolve.html</url>)
+
+    <dl>
+      <dt>'DiscreteRiccatiSolve'[{$a$, $b$}, {$q$, $r$}]
+      <dd>gives the stabilizing solution $x$ of the discrete-time algebraic \
+      Riccati equation of the system with state matrix $a$ and input matrix \
+      $b$, with the state weight $q$ and the input weight $r$.
+
+      <dt>'DiscreteRiccatiSolve'[{$a$, $b$}, {$q$, $r$, $p$}]
+      <dd>includes the cross weight $p$ between states and inputs.
+    </dl>
+
+    The matrices must be numerical, and at least one of their entries inexact.
+
+    >> {a, b, q, r} = {{{1, -1, 1}, {0, 1, 1}, {0, 0, 1}}, {{1, 0}, {1, 0}, {0, 1}}, \
+         {{10, 0, 0}, {0, 1, 0}, {0, 0, 0.1}}, {{10, 0}, {0, 0.1}}};
+    >> x = DiscreteRiccatiSolve[{a, b}, {q, r}]
+     = {{42.2835, -68.5247, -3.94783}, {-68.5247, 154.043, 16.0017}, {-3.94783, 16.0017, 8.33197}}
+
+    The solution satisfies the equation:
+    >> Chop[Transpose[a] . x . a - x - Transpose[a] . x . b . Inverse[r + Transpose[b] . x . b] . Transpose[b] . x . a + q]
+     = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}
+
+    With a cross term:
+    >> DiscreteRiccatiSolve[{a, b}, {q, r, {{1, 0}, {0, 0}, {0, 1}}}]
+     = {{42.6987, -69.3124, -4.51081}, {-69.3124, 152.013, 14.88}, {-4.51081, 14.88, 4.8553}}
+
+    When the system cannot be stabilized there is no solution:
+    >> DiscreteRiccatiSolve[{{{2.}}, {{0.}}}, {{{1.}}, {{1.}}}]
+     : The matrix equation has no stabilizing solution.
+     = DiscreteRiccatiSolve[{{{2.}}, {{0.}}}, {{{1.}}, {{1.}}}]
+
+    #> Clear[a, b, q, r, x]
+    """
+
+    messages = {
+        "nosol": "The matrix equation has no stabilizing solution.",
+    }
+    summary_text = "solve the discrete-time algebraic Riccati equation"
+
+    def eval(self, ab, qr, evaluation: Evaluation):
+        "DiscreteRiccatiSolve[ab_List, qr_List]"
+
+        return eval_DiscreteRiccatiSolve(ab, qr, evaluation)
 
 
 class Eigensystem(Builtin):
