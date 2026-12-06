@@ -129,7 +129,7 @@ See <url>:The Mathics3 Developer Guide:https://mathics-development-guide.readthe
 
 <chapter title="Other Wolfram Language Implementations">
 
-In alphabetic order, there is Mathilda, Symja, and Woxi.
+In alphabetic order, there are Mathilda, Symja, and Woxi.
 
 <section title="Mathilda">
 
@@ -138,9 +138,9 @@ Relative to Mathematica, Mathilda is especially strong in:
 <ul>
 <li><i>Symbolic (indefinite) integration</i>: a complete implementation of Barry Trager\'s algorithm for simple radical extensions (outperforming FriCAS on the vast majority of examples), a complete implementation of Bronstein\'s algorithm for mixed transcendental-simple radical extensions, a new greatly extended Parallel Risch algorithm for both mixed algebraic-transcendental extensions and solutions in terms of many special functions, a complete implementation of Bronstein's algorithms for rational and transcendental integration (per Symbolic Integration 1.)</li>
 
-<li><i>Special functions</i>: many outperform other CAS and sympy - especially for vectorised, machine precision inputs (eg. NDArray[] objects.)</li>
+<li><i>Special functions</i>: many outperform other CAS and sympy - especially for vectorised, machine-precision inputs (eg. 'NDArray[]' objects.)</li>
 
-<li><i>Simplification</i>: There has been a real focus on performance in Simplify. This is an ongoing (open-ended) project, but it's  starting to perform really well.
+<li><i>Simplification</i>: There has been a real focus on performance in 'Simplify '. This is an ongoing (open-ended) project, but it's  starting to perform really well.
 
 <li><i>Transparent algorithm selection</i>: Mathilda supports <i>Method</i> to <i>method_name</i> for many functions where the methods are hidden away in Mathematica. For example, 'Integrate', 'DSolve', 'Limit', etc. For each method, we describe their implementations/usage too.
 </li>
@@ -158,7 +158,7 @@ Furthermore, Mathilda has a focus on performance:
 <li>a highly optimised 'Compile[]'.</li>
 <li>Many heuristics to optimise the infinite evaluator.</li>
 <li>A highly optimised pattern matcher.</li>
-<li>We also solve the ISSAC-97 problems and the SIAM 100 digit challenge problems faster than Mathematica (See: https://github.com/stblake/mathilda/tree/main/benchmarks)</li>
+<li>We also solve the ISSAC-97 problems and the SIAM 100-digit challenge problems faster than Mathematica (See: https://github.com/stblake/mathilda/tree/main/benchmarks)</li>
 </section>
 
 
@@ -173,7 +173,7 @@ Symja's features:
 
   <li><i>Rule-Based Symbolic Computation & Compilation</i>: Implements symbolic integration using Rubi rules, arbitrary-precision arithmetic, polynomial algebra, calculus, linear algebra, and equation solving, alongside runtime compilation of numeric functions to Java bytecode via the Janino compiler.</dd>
 
-  <li><i>Unifying Existing JVM Math Libraries</i>: Acts as a single symbolic front end bridging specialized open-source Java libraries—including Hipparchus (numerics), JAS (Java Algebra System for polynomials and Gröbner bases), JGraphT (graph theory), LogicNG (SAT/Boolean logic), Tablesaw (data frames), and apfloat (arbitrary-precision floats).</li.
+  <li><i>Unifying Existing JVM Math Libraries</i>: Acts as a single symbolic front end bridging specialized open-source Java libraries—including Hipparchus (numerics), JAS (Java Algebra System for polynomials and Gröbner bases), JGraphT (graph theory), LogicNG (SAT/Boolean logic), Tablesaw (data frames), and apfloat (arbitrary-precision floats).</li>.
 </ul>
 
 See the <url>:Symja Playground:https://symja.org</url> or the <url>:Symja GitHub Repository:https://github.com/symja_androiid_library</url>.
@@ -208,7 +208,7 @@ If you Google for "Mathematica Tutorials", you will find dozens of other tutoria
 
 I (Rocky Bernstein) like <i>"Power Programming with the \Mathematica: the Kernel"</i> by David Wagner. Even though this is old, and the book covers \Mathematica 3, it has a lot of useful information that is still relevant. A PDF of this is available <url>:here:https://www.dropbox.com/s/j2dsyvptnxjd369/Wagner%20All%20Parts-RC.pdf</url>. Wolfram's "The \Mathematica Book, Fifth Edition" is useful. If you google for this book, you can probably find a PDF of it for free.
 
-Another tutorial for a similar open-source \Mathematica lookalike is Stephen Blake's <url>:Mathilda tutorial:https://stblake.github.io/mathilda/tutorials/</url>. The Implementation of various builtin functions is also described.
+Another tutorial for a similar open-source \Mathematica lookalike is Stephen Blake's <url>:Mathilda tutorial:https://stblake.github.io/mathilda/tutorials/</url>. The Implementation of various built-in functions is also described.
 
 
 Online, there is <url>:An Elementary Introduction to the Wolfram Language:https://www.wolfram.com/language/elementary-introduction/</url>. In the <url>:docker image:https://hub.docker.com/r/mathicsorg/mathics</url> that we supply, you can load "workspaces" containing the examples described in the chapters of this introduction.
