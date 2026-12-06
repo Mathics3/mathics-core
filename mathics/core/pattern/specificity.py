@@ -56,7 +56,20 @@ from mathics.core.pattern.deferred import DeferredExpressionPattern
 from mathics.core.pattern.ordered import OrderedExpressionPattern
 from mathics.core.pattern.orderless import OrderlessExpressionPattern
 from mathics.core.symbols import Symbol
-from mathics.core.systemsymbols import SymbolCondition, SymbolPatternTest
+from mathics.core.systemsymbols import (
+    SymbolComplex,
+    SymbolCondition,
+    SymbolInteger,
+    SymbolIntegerQ,
+    SymbolList,
+    SymbolListQ,
+    SymbolNumberQ,
+    SymbolPatternTest,
+    SymbolRational,
+    SymbolReal,
+    SymbolString,
+    SymbolStringQ,
+)
 
 
 class Specificity(Enum):
@@ -87,11 +100,12 @@ INCOMPARABLE: Final[Specificity] = Specificity.INCOMPARABLE
 
 # The heads whose expressions are known to satisfy a function used in a
 # PatternTest: ``_Complex`` is more specific than ``_?NumberQ``.
-_KNOWN_TESTS: dict[str, tuple[str, ...]] = {
-    "System`NumberQ": ("Integer", "Rational", "Real", "Complex"),
-    "System`IntegerQ": ("Integer",),
-    "System`StringQ": ("String",),
-    "System`ListQ": ("List",),
+_KNOWN_PATTERN_TESTS: Final[dict[Symbol | None, tuple[Symbol, ...] | None]] = {
+    None: None,
+    SymbolIntegerQ: (SymbolInteger,),
+    SymbolListQ: (SymbolList,),
+    SymbolNumberQ: (SymbolComplex, SymbolInteger, SymbolRational, SymbolReal),
+    SymbolStringQ: (SymbolString,),
 }
 
 
@@ -106,6 +120,10 @@ class _Restriction:
     def __init__(self, kind: Symbol, expr) -> None:
         self.expr = expr
         self.kind = kind
+
+    @property
+    def head_symbol(self) -> Symbol | None:
+        return self.expr if isinstance(self.expr, Symbol) else None
 
     def sameQ(self, other: "_Restriction") -> bool:
         return self.kind is other.kind and self.expr.sameQ(other.expr)
@@ -463,11 +481,11 @@ def _is_implied_by(restriction: _Restriction, core) -> bool:
         restriction.expr, Symbol
     ):
         return False
-    heads = _KNOWN_TESTS.get(restriction.expr.name)
+    heads = _KNOWN_PATTERN_TESTS.get(restriction.head_symbol)
     if heads is None or not _is_blank(core):
         return False
     target = core.target_head
-    return target is not None and target.name.replace("System`", "") in heads
+    return target is not None and target in heads
 
 
 def _is_literal(pattern) -> bool:
