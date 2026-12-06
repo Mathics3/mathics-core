@@ -75,14 +75,14 @@ from mathics.core.systemsymbols import (
 class Specificity(Enum):
     """The result of ``compare_patterns(a, b)``."""
 
-    # The expressions that match `a` are only some of those that match `b`.
-    MORE_SPECIFIC = "more specific"
-    # The expressions that match `b` are only some of those that match `a`.
-    LESS_SPECIFIC = "less specific"
     # They are the same pattern, up to the names of the variables.
     EQUAL = "equal"
     # The relation is not known, or there is not any.
     INCOMPARABLE = "incomparable"
+    # The expressions that match `b` are only some of those that match `a`.
+    LESS_SPECIFIC = "less specific"
+    # The expressions that match `a` are only some of those that match `b`.
+    MORE_SPECIFIC = "more specific"
 
     def reverse(self) -> "Specificity":
         """The result of comparing the patterns in the opposite order."""
@@ -93,10 +93,10 @@ class Specificity(Enum):
         return self
 
 
-MORE_SPECIFIC: Final[Specificity] = Specificity.MORE_SPECIFIC
-LESS_SPECIFIC: Final[Specificity] = Specificity.LESS_SPECIFIC
 EQUAL: Final[Specificity] = Specificity.EQUAL
 INCOMPARABLE: Final[Specificity] = Specificity.INCOMPARABLE
+LESS_SPECIFIC: Final[Specificity] = Specificity.LESS_SPECIFIC
+MORE_SPECIFIC: Final[Specificity] = Specificity.MORE_SPECIFIC
 
 # The heads whose expressions are known to satisfy a function used in a
 # PatternTest: ``_Complex`` is more specific than ``_?NumberQ``.
@@ -455,6 +455,7 @@ def _has_repeated_variables(pattern) -> bool:
     return len(names) != len(set(names))
 
 
+# FIXME: remove this. Callers should be using Symbol, not str.
 def _head_name(head) -> str | None:
     return head.name if isinstance(head, Symbol) else None
 
