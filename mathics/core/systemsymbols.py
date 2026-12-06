@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Symbols for some (but not all) Mathics3 primitive names
 
@@ -13,6 +12,7 @@ defined. Over time, as we find more uses of these, they are sometimes
 moved here.
 
 """
+
 from typing import Final
 
 from mathics.core.symbols import Symbol, symbol_set
@@ -195,6 +195,7 @@ SymbolInputStream: Final[Symbol] = Symbol("System`InputStream")
 SymbolInset: Final[Symbol] = Symbol("System`Inset")
 SymbolInsetBox: Final[Symbol] = Symbol("System`InsetBox")
 SymbolInteger: Final[Symbol] = Symbol("System`Integer")
+SymbolIntegerQ: Final[Symbol] = Symbol("System`IntegerQ")
 SymbolIntegers: Final[Symbol] = Symbol("System`Integers")
 SymbolIntegrate: Final[Symbol] = Symbol("System`Integrate")
 SymbolInterpretationBox: Final[Symbol] = Symbol("System`InterpretationBox")
@@ -213,6 +214,7 @@ SymbolLine: Final[Symbol] = Symbol("System`Line")
 SymbolLine3DBox: Final[Symbol] = Symbol("System`Line3DBox")
 SymbolLineBox: Final[Symbol] = Symbol("System`LineBox")
 SymbolList: Final[Symbol] = Symbol("System`List")
+SymbolListQ: Final[Symbol] = Symbol("System`ListQ")
 SymbolLog: Final[Symbol] = Symbol("System`Log")
 SymbolLog10: Final[Symbol] = Symbol("System`Log10")
 SymbolLogPlot: Final[Symbol] = Symbol("System`LogPlot")
