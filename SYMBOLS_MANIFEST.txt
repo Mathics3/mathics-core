@@ -351,6 +351,7 @@ System`DirectoryQ
 System`DirectoryStack
 System`DiscreteLimit
 System`DiscretePlot
+System`DiscreteRiccatiSolve
 System`DisjointQ
 System`Disk
 System`DiskBox

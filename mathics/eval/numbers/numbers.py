@@ -18,7 +18,11 @@ from mathics.core.atoms import Complex, MachineReal, PrecisionReal
 from mathics.core.convert.sympy import from_sympy
 from mathics.core.element import BaseElement
 from mathics.core.expression import Expression
-from mathics.core.number import MACHINE_PRECISION_VALUE, ZERO_MACHINE_ACCURACY
+from mathics.core.number import (
+    MACHINE_PRECISION_VALUE,
+    ZERO_MACHINE_ACCURACY,
+    is_inexact,
+)
 from mathics.core.symbols import SymbolPlus
 
 
@@ -320,6 +324,16 @@ def has_machine_number(z: BaseElement) -> bool:
             has_machine_number(element) for element in z.elements
         )
     return False
+
+
+def matrix_has_inexact(m: BaseElement) -> bool:
+    """
+    Does the matrix ``m`` (a list of rows) have an inexact entry?
+
+    Builtins that compute numerically use this to tell an exact matrix,
+    which WMA treats symbolically, from one with an approximate number.
+    """
+    return any(is_inexact(element) for row in m.elements for element in row.elements)
 
 
 def eval_Precision(z: BaseElement) -> Optional[float]:
