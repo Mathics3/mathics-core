@@ -90,9 +90,9 @@ def _literal_lhs(rule) -> BaseElement | None:
     return None
 
 
-def _head_name_and_arity(rule) -> tuple | None:
+def _head_and_arity(rule) -> tuple[Symbol, int] | None:
     """
-    ``(head name, number of arguments)`` if `rule` can only match expressions
+    ``(head, number of arguments)`` if `rule` can only match expressions
     with that Symbol as head and exactly that number of arguments.
     Otherwise, None.
     """
@@ -107,7 +107,7 @@ def _head_name_and_arity(rule) -> tuple | None:
     for element in pattern.elements:
         if element.get_match_count() != (1, 1):
             return None
-    return head.atom.name, len(pattern.elements)
+    return head.atom, len(pattern.elements)
 
 
 def _merge(first: tuple, second: list) -> tuple:
@@ -193,7 +193,7 @@ class RuleTable:
                     (position, lhs, rule)
                 )
                 continue
-            key = _head_name_and_arity(rule)
+            key = _head_and_arity(rule)
             if key is not None:
                 sig = signature(rule.pattern)
                 kinds = (
@@ -237,11 +237,22 @@ class RuleTable:
         self.size = len(self.rules)
         return True
 
-    def _candidates_for(self, key: tuple | None, expression) -> tuple:
+    def _candidates_for(self, key: tuple[Symbol, int] | None, expression) -> tuple:
         """
         The keyed rules for `key` that may apply to `expression`, and the
         catch_all rules, in order: ``(rules, positions)``.
         """
+
+        _CacheKey = (
+            tuple[Symbol, int]
+            | None
+            | tuple[
+                tuple[Symbol, int] | None,
+                tuple[str, tuple[Any, ...]] | None,
+                tuple[str, Symbol | None] | None,
+            ]
+        )
+        cache_key: _CacheKey
         subindex = self._subindex.get(key) if key is not None else None
         if subindex is None:
             cache_key = key
@@ -253,7 +264,7 @@ class RuleTable:
                 "lit",
                 literal_key(element),
             )
-            by_head: tuple[str, str | None] | None = ("head", _head_name(element))
+            by_head: tuple[str, Symbol | None] | None = ("head", _head(element))
             by_literal = by_literal if by_literal in buckets else None
             by_head = by_head if by_head in buckets else None
             cache_key = (key, by_literal, by_head)
@@ -282,7 +293,7 @@ class RuleTable:
         the list the table was built from.
         """
         if isinstance(expression, Expression) and isinstance(expression.head, Symbol):
-            key: tuple | None = (expression.head.name, len(expression.elements))
+            key: tuple[Symbol, int] | None = (expression.head, len(expression.elements))
         else:
             key = None
         candidates = self._candidates_for(key, expression)
@@ -302,11 +313,10 @@ class RuleTable:
         return candidates[0]
 
 
-# FIXME: remove this. Callers should be using Symbol, not str.
-def _head_name(expression) -> str | None:
+def _head(expression) -> Symbol | None:
     """The name of the head of `expression`, if it is a Symbol."""
     head = expression.get_head()
-    return head.name if isinstance(head, Symbol) else None
+    return head if isinstance(head, Symbol) else None
 
 
 def _kind_key(kind: tuple | None) -> tuple | None:

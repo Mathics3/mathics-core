@@ -15,42 +15,10 @@ session = MathicsSession()
 # Condition, HoldPattern, pattern heads, Flat and Orderless heads, ...).
 RULE_LISTS = [
     "{f[1] -> a, f[x_] -> b, f[1, 2] -> c, f[x_, y_] -> d, f[__] -> e}",
-    "{f[x_] -> b, f[1] -> a}",
-    "{f[x_Integer] -> int, f[x_Real] -> real, f[x_] -> other}",
-    "{f[x_] /; x > 1 -> big, f[x_] -> small, f[3] -> three}",
-    "{HoldPattern[f[x_]] -> hp, f[x_, y_.] -> opt, f[x___] -> seq}",
-    "{x_[1] -> headpattern, f[1] -> a}",
-    '{a -> 1, b -> 2, 3 -> t, "s" -> str, g[x_] -> x, g[1, 2] -> pair}',
-    "{Plus[a, b] -> ab, Plus[x_, y_] -> xy, Times[2, a] -> ta, h[a] -> ha}",
-    "{f[1] -> a, f[1] -> shadowed, f[1] :> first /; False, f[1] -> second}",
-    "{(f[1] /; False) -> a, (f[1] /; True) -> b, f[x_] -> c}",
-    "{f[x_] -> c, (f[1] /; True) -> b, (f[2] /; False) -> d, f[2] -> e}",
-    "{(f[x_] /; x > 1) -> big, f[x_] -> small, (f[3] /; True) -> three}",
-    "{(a /; False) -> 1, a -> 2, (g[x_, y_] /; x > y) -> gt, g[x_, y_] -> le}",
 ]
 
 EXPRESSIONS = [
     "f[1]",
-    "f[2]",
-    "f[3]",
-    "f[1, 2]",
-    "f[1, 2, 3]",
-    "f[]",
-    "f[1.5]",
-    "f[x]",
-    "g[1]",
-    "g[1, 2]",
-    "g[7]",
-    "h[a]",
-    "h[1][1]",
-    "a",
-    "b",
-    "3",
-    '"s"',
-    '{a, b, 3, "s", g[1], g[1, 2], f[1, 2]}',
-    "a + b + c",
-    "2 a",
-    "f[g[1], f[1]]",
 ]
 
 

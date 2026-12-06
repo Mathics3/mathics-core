@@ -454,9 +454,9 @@ def _has_repeated_variables(pattern) -> bool:
     return len(names) != len(set(names))
 
 
-# FIXME: remove this. Callers should be using Symbol, not str.
-def _head_name(head) -> str | None:
-    return head.name if isinstance(head, Symbol) else None
+def _head_symbol(expression) -> Symbol | None:
+    head = expression.get_head()
+    return head if isinstance(head, Symbol) else None
 
 
 def _is_blank(pattern) -> bool:
@@ -606,10 +606,10 @@ def element_discriminator(element) -> tuple | None:
 
     core, _ = strip_conditions(element)
     if isinstance(core, AtomPattern):
-        return "lit", literal_key(core.atom), _head_name(core.atom.get_head())
+        return "lit", literal_key(core.atom), _head_symbol(core.atom)
     if type(core) is OrderedExpressionPattern:
         if core.isliteral:
-            return "lit", literal_key(core.expr), _head_name(core.expr.get_head())
+            return "lit", literal_key(core.expr), _head_symbol(core.expr)
         head = core.head
         if (
             not core.attributes & (A_FLAT | A_ONE_IDENTITY)
