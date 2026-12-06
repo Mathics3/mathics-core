@@ -34,7 +34,6 @@ What is decided:
   must be the same in both: one is more specific than the
   other if it is more specific, or equal, in every element and more specific
   in at least one.
-
 * An expression pattern ``f[a, b, ...]`` is more specific than ``f[x___]``,
   and than ``f[x__]`` if it has at least one argument, even if some of its
   arguments are ``Optional`` or ``OptionsPattern``. It is more specific than
