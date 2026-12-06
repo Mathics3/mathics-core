@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Conversions between Mathics3 expressions and NumPy arrays.
 """
@@ -9,6 +8,7 @@ import numpy
 
 from mathics.core.atoms import Complex, Integer, Rational, Real
 from mathics.core.element import BaseElement
+from mathics.core.expression import Expression
 from mathics.core.symbols import SymbolList
 
 
@@ -22,11 +22,15 @@ def to_ndarray(m: BaseElement) -> Optional[numpy.ndarray]:
     not such a matrix: when it is not a list of lists, its rows differ
     in length, it is empty, or an entry is not a number.
     """
-    if not m.has_form(SymbolList, None) or len(m.elements) == 0:
+    if (
+        not isinstance(m, Expression)
+        or not m.has_form(SymbolList, None)
+        or len(m.elements) == 0
+    ):
         return None
     rows = []
     for row in m.elements:
-        if not row.has_form(SymbolList, None):
+        if not isinstance(row, Expression) or not row.has_form(SymbolList, None):
             return None
         values = []
         for element in row.elements:
@@ -34,7 +38,7 @@ def to_ndarray(m: BaseElement) -> Optional[numpy.ndarray]:
                 return None
             values.append(complex(element.to_python()))
         rows.append(values)
-    if len(set(len(row) for row in rows)) != 1 or len(rows[0]) == 0:
+    if len({len(row) for row in rows}) != 1 or len(rows[0]) == 0:
         return None
     result = numpy.array(rows)
     if not result.imag.any():
