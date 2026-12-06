@@ -134,9 +134,8 @@ def _combine_conditions(
 ):
     """
     The relation of two patterns, given the relation of their patterns
-    without conditions and the restrictions of each. A restriction that all
-    that the more specific pattern matches satisfies anyway, as
-    ``NumberQ`` for ``_Complex``, does not count.
+    without conditions and the restrictions of each. The more specific pattern matches anyway, since
+    ``NumberQ`` for ``_Complex``, do not count.
     """
     if core is INCOMPARABLE:
         return INCOMPARABLE
@@ -268,7 +267,7 @@ def _compare_with_sequence(expression, sequence, trailing) -> Specificity:
     The specificity of the expression pattern `expression` with respect to
     `sequence`, a pattern with a sequence at the end, like ``f[x_, y___]``
     (`trailing` is ``_trailing_sequence(sequence)``): it is more specific if
-    they have the same head, its first arguments are as specific as those of
+    they have the same head, their first arguments are as specific as those of
     `sequence`, and the rest of them are accepted by its sequence.
 
     The rest are accepted if `sequence` has no head restriction and they have
