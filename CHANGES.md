@@ -8,6 +8,10 @@ Improve Monomial ordering.
 
 1.  `DiscreteRiccatiSolve` for numerical matrices
 
+### Internals
+
+- `mathics.core.convert.numpy.to_ndarray` converts a numeric Mathics3 matrix to a NumPy array, and `mathics.eval.numbers.numbers.matrix_has_inexact` tells whether a matrix has an inexact entry; it replaces the inline copy in `SingularValueDecomposition`.
+
 ### Bugs Fixed
 
 1.  [\#2003](https://github.com/Mathics3/mathics-core/issues/2003) `Riffle[{a}, x]` gives `{a}`: a non-list separator is inserted only between elements
