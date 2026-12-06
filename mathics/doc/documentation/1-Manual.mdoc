@@ -127,6 +127,78 @@ See <url>:The Mathics3 Developer Guide:https://mathics-development-guide.readthe
 
 </chapter>
 
+<chapter title="Other Wolfram Language Implementations">
+
+In alphabetic order, there is Mathilda, Symja, and Woxi.
+
+<section title="Mathilda">
+
+Relative to Mathematica, Mathilda is especially strong in:
+
+<ul>
+<li><i>Symbolic (indefinite) integration</i>: a complete implementation of Barry Trager\'s algorithm for simple radical extensions (outperforming FriCAS on the vast majority of examples), a complete implementation of Bronstein\'s algorithm for mixed transcendental-simple radical extensions, a new greatly extended Parallel Risch algorithm for both mixed algebraic-transcendental extensions and solutions in terms of many special functions, a complete implementation of Bronstein's algorithms for rational and transcendental integration (per Symbolic Integration 1.)</li>
+
+<li><i>Special functions</i>: many outperform other CAS and sympy - especially for vectorised, machine precision inputs (eg. NDArray[] objects.)</li>
+
+<li><i>Simplification</i>: There has been a real focus on performance in Simplify. This is an ongoing (open-ended) project, but it's  starting to perform really well.
+
+<li><i>Transparent algorithm selection</i>: Mathilda supports <i>Method</i> to <i>method_name</i> for many functions where the methods are hidden away in Mathematica. For example, 'Integrate', 'DSolve', 'Limit', etc. For each method, we describe their implementations/usage too.
+</li>
+
+<li><i>FindMinimum / NMinimize</i>: These perform especially well relative to Mathematica. Run 'Information[NMinimize]' and/or 'Information[FindMinimum]' for details.</li>
+<li><i>Optimized Solutions of Diophantine equations</i>: See <url>:Mathilda's documentation Diophantine equations:https://stblake.github.io/mathilda/tutorials/diophantine-equations/</url>.
+<li><i>factorisation</i>: This has gone through many rounds of optimisations across many models.
+
+See <url>:FactorInteger methods, Which method for which number:https://stblake.github.io/mathilda/tutorials/factorinteger-methods/#which-method-for-which-number</url>.
+
+Furthermore, Mathilda has a focus on performance:
+
+<ul>
+<li>auto-compilation of code to the bytecode compiler (circumventing the main infinite evaluation.)</li>
+<li>a highly optimised 'Compile[]'.</li>
+<li>Many heuristics to optimise the infinite evaluator.</li>
+<li>A highly optimised pattern matcher.</li>
+<li>We also solve the ISSAC-97 problems and the SIAM 100 digit challenge problems faster than Mathematica (See: https://github.com/stblake/mathilda/tree/main/benchmarks)</li>
+</section>
+
+
+<section title="Symja">
+
+Symja's features:
+
+<ul>
+  <li><i>Pure Java Embeddability and Mobile/JVM Deployment</i>: Written entirely in Java with zero native C/C++ dependencies so it can be embedded directly into JVM applications—most notably Android calculator and IDE apps (such as Calculator N+ and symja-example), jshell, and Java web/servlet backends.</li>
+
+  <li><i>Wolfram Language / Mathematica-Compatible Syntax and Term Rewriting</i>: Built around a general-purpose term-rewriting and pattern-matching engine (matheclipse-core), supporting both Mathematica-style syntax (MMAConsole / MMA server) and standard mathematical input.</li>
+
+  <li><i>Rule-Based Symbolic Computation & Compilation</i>: Implements symbolic integration using Rubi rules, arbitrary-precision arithmetic, polynomial algebra, calculus, linear algebra, and equation solving, alongside runtime compilation of numeric functions to Java bytecode via the Janino compiler.</dd>
+
+  <li><i>Unifying Existing JVM Math Libraries</i>: Acts as a single symbolic front end bridging specialized open-source Java libraries—including Hipparchus (numerics), JAS (Java Algebra System for polynomials and Gröbner bases), JGraphT (graph theory), LogicNG (SAT/Boolean logic), Tablesaw (data frames), and apfloat (arbitrary-precision floats).</li.
+</ul>
+
+See the <url>:Symja Playground:https://symja.org</url> or the <url>:Symja GitHub Repository:https://github.com/symja_androiid_library</url>.
+</section>
+
+
+<section title="Woxi">
+
+Woxi is a Wolfram Language interpreter written in Rust, started in 2024.
+
+Its main goal is to match Mathematica's output exactly. Every test in its suite is also run against wolframscript, and any difference, whether in formatting, term ordering, or messages, counts as a bug. Roughly 3,500 of the built-in symbols are implemented so far.
+
+Compared to the other open-source implementations, Woxi puts more emphasis on the graphical and interactive parts of the language: plotting and charting in 2D and 3D, Manipulate, Dynamic and its controls, image processing, GeoGraphics, and Sound. Most of the notebooks from the Wolfram Demonstrations Project can be opened and evaluated.
+
+Because Woxi compiles to a single native binary that starts in milliseconds, it is well suited for shell scripts and CI. It also compiles to WebAssembly, so it runs entirely in the browser without a server.
+
+Woxi is available as a command-line interpreter, a Jupyter kernel, a browser-based JupyterLite instance, a native notebook editor for .nb files (Woxi Studio), and Python and npm packages.
+
+More information, see the <url>:Woxi Playground:https://woxi.ad-si.com,</url>, and <url>:Woxi's GitHub page:https://github.com/ad-si/Woxi</url>.
+
+</section>
+
+
+</chapter>
+
 
 <chapter title="Language Tutorial">
 
@@ -151,7 +223,7 @@ Be warned, though, that \Mathics3 does not yet offer the full range of features 
 
 To submit a command to \Mathics3, press 'Shift+Return' in the Web interface or 'Return' in the console interface. The result will be printed on a new line below your query.
 
-The result of the previous query to \Mathics can be accessed by '%':
+The result of the previous query to \Mathics3 can be accessed by '%':
 
   >> % ^ 2
 	= 9
