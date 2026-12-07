@@ -75,14 +75,14 @@ from mathics.core.systemsymbols import (
 class Specificity(Enum):
     """The result of ``compare_patterns(a, b)``."""
 
-    # The expressions that match `a` are only some of those that match `b`.
-    MORE_SPECIFIC = "more specific"
-    # The expressions that match `b` are only some of those that match `a`.
-    LESS_SPECIFIC = "less specific"
     # They are the same pattern, up to the names of the variables.
     EQUAL = "equal"
     # The relation is not known, or there is not any.
     INCOMPARABLE = "incomparable"
+    # The expressions that match `b` are only some of those that match `a`.
+    LESS_SPECIFIC = "less specific"
+    # The expressions that match `a` are only some of those that match `b`.
+    MORE_SPECIFIC = "more specific"
 
     def reverse(self) -> "Specificity":
         """The result of comparing the patterns in the opposite order."""
@@ -93,10 +93,10 @@ class Specificity(Enum):
         return self
 
 
-MORE_SPECIFIC: Final[Specificity] = Specificity.MORE_SPECIFIC
-LESS_SPECIFIC: Final[Specificity] = Specificity.LESS_SPECIFIC
 EQUAL: Final[Specificity] = Specificity.EQUAL
 INCOMPARABLE: Final[Specificity] = Specificity.INCOMPARABLE
+LESS_SPECIFIC: Final[Specificity] = Specificity.LESS_SPECIFIC
+MORE_SPECIFIC: Final[Specificity] = Specificity.MORE_SPECIFIC
 
 # The heads whose expressions are known to satisfy a function used in a
 # PatternTest: ``_Complex`` is more specific than ``_?NumberQ``.
@@ -134,9 +134,8 @@ def _combine_conditions(
 ):
     """
     The relation of two patterns, given the relation of their patterns
-    without conditions and the restrictions of each. A restriction that all
-    that the more specific pattern matches satisfies anyway, as
-    ``NumberQ`` for ``_Complex``, does not count.
+    without conditions and the restrictions of each. The more specific pattern matches anyway, since
+    ``NumberQ`` for ``_Complex``, do not count.
     """
     if core is INCOMPARABLE:
         return INCOMPARABLE
@@ -268,7 +267,7 @@ def _compare_with_sequence(expression, sequence, trailing) -> Specificity:
     The specificity of the expression pattern `expression` with respect to
     `sequence`, a pattern with a sequence at the end, like ``f[x_, y___]``
     (`trailing` is ``_trailing_sequence(sequence)``): it is more specific if
-    they have the same head, its first arguments are as specific as those of
+    they have the same head, their first arguments are as specific as those of
     `sequence`, and the rest of them are accepted by its sequence.
 
     The rest are accepted if `sequence` has no head restriction and they have
@@ -455,6 +454,7 @@ def _has_repeated_variables(pattern) -> bool:
     return len(names) != len(set(names))
 
 
+# FIXME: remove this. Callers should be using Symbol, not str.
 def _head_name(head) -> str | None:
     return head.name if isinstance(head, Symbol) else None
 
