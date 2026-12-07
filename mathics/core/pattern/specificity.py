@@ -8,10 +8,9 @@ specific pattern. This relation is only a *partial* order: for example,
 ``A[x_Integer]`` and ``A[x_Integer, y_Real]`` can not be compared, and
 neither can ``A[x_] /; x > 0`` and ``A[x_] /; x < 5``.
 
-``compare_patterns()`` decides the relation in a few cases that are easy to
-check, and answers ``INCOMPARABLE`` in every other one. That is the safe answer:
-when the specificity of two rules is not known, the one defined first
-is tried first.
+``compare_patterns()`` conservatively decides the relation in a few cases that are easy to check,
+and answers ``INCOMPARABLE`` in others. When the specificity of two rules isn't known, the one defined
+first is tried first.
 
 What is decided:
 
