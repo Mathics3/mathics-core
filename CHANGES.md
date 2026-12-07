@@ -4,13 +4,19 @@
 
 Improve Monomial ordering.
 
+
+### Performance
+
+1.  Rules are found through a dispatch table (`mathics.core.rule_table.RuleTable`) that leaves out the rules that can not match an expression: those for another head or number of arguments, for another literal or another kind of argument, and stored values that are not equal to it. It is used for `Dispatch[...]`, and for the long lists of rules of a definition. Looking for a rule among many with the same head is up to an order of magnitude faster.
+
 ### New Builtins
 
 1.  `DiscreteRiccatiSolve` for numerical matrices
 
 ### Internals
 
-- `mathics.core.convert.numpy.to_ndarray` converts a numeric Mathics3 matrix to a NumPy array, and `mathics.eval.numbers.numbers.matrix_has_inexact` tells whether a matrix has an inexact entry; it replaces the inline copy in `SingularValueDecomposition`.
+1. `mathics.core.convert.numpy.to_ndarray` converts a numeric Mathics3 matrix to a NumPy array, and `mathics.eval.numbers.numbers.matrix_has_inexact` tells whether a matrix has an inexact entry; it replaces the inline copy in `SingularValueDecomposition`.
+2. The rules of a definition (`DownValues`, `SubValues`, `UpValues`, `OwnValues`, ...) are now kept in order of _specificity_, as Mathematica does, instead of by `pattern_precedence`. A rule whose pattern is more specific than another one is tried first (a literal such as `f[1]` before `f[x_]`, `f[x_Integer]` before `f[x_]`, `f[x_] /; test` before `f[x_]`, `f[x_, y_]` before `f[x___]`). When two rules can not be compared, the one defined first is tried first; for the builtin rules, those of the `eval*` methods, in alphabetical order of the method, come before the ones in `rules`. Stored values such as `f[1] = a` and `f[2] = b` are listed by `DownValues[f]` in the order in which they were defined.
 
 ### Bugs Fixed
 

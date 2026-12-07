@@ -224,7 +224,9 @@ def test_stored_values_lookup(str_expr, str_expected, fail_msg):
         (
             "ClearAll[insF]; insF[1] = a; insF[2] = b; insF[1] =.; insF[1] = c; insF[1] = d; "
             "DownValues[insF]",
-            "{HoldPattern[insF[1]] :> d, HoldPattern[insF[2]] :> b}",
+            # insF[1] and insF[2] can not be compared, so they stay in the
+            # order in which they were defined.
+            "{HoldPattern[insF[2]] :> b, HoldPattern[insF[1]] :> d}",
             "Also after Unset",
         ),
         ("ClearAll[insF, insH];", "Null", None),
@@ -284,3 +286,27 @@ def test_insert_rule_compares_few_rules(monkeypatch):
     )
     session.evaluate("ClearAll[insG]")
     assert calls < 10, f"{calls} pattern comparisons for two assignments"
+
+
+def test_definition_pickled_with_removed_attributes():
+    """
+    A Definition pickled by a version that had other attributes can be
+    restored: the attributes that are not used any more are ignored.
+    """
+    from mathics.core.definitions import Definition
+
+    definition = Definition.__new__(Definition)
+    definition.__setstate__(
+        (
+            None,
+            {
+                "name": "Global`oldF",
+                "downvalues": [],
+                "rule_index": {"downvalues": ([], {})},
+                "_literal_index": {},
+            },
+        )
+    )
+    assert definition.name == "Global`oldF"
+    assert not hasattr(definition, "rule_index")
+    assert not hasattr(definition, "_literal_index")

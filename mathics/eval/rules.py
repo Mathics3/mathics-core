@@ -5,6 +5,7 @@ from mathics.core.element import BaseElement
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
+from mathics.core.rule_table import RuleTable
 from mathics.core.rules import RewriteRule, is_rule
 from mathics.core.symbols import Atom, Symbol, SymbolList
 from mathics.core.systemsymbols import SymbolDispatch, SymbolRule, SymbolRuleDelayed
@@ -33,7 +34,10 @@ def create_rules(
 
     """
     if isinstance(rules_expr, Dispatch):
-        return rules_expr.rules, False
+        # The table, not the plain list of rules: it iterates over the rules in the
+        # same order, and ``do_apply_rules`` uses it to try only the rules that
+        # may match each subexpression.
+        return rules_expr.table, False
     if rules_expr.has_form(SymbolDispatch, None):
         if rules_expr.get_head() is SymbolList:
             return Dispatch(rules_expr.elements, evaluation)
@@ -174,6 +178,7 @@ class Dispatch(Atom):
 
     src: ListExpression
     rules: List[RewriteRule]
+    table: RuleTable
 
     def __init__(
         self, rule_tuple: Tuple[Expression, ...], evaluation: Evaluation
@@ -187,6 +192,7 @@ class Dispatch(Atom):
             ]
         except:
             raise
+        self.table = RuleTable(self.rules)
         self._elements = None
         self._head = SymbolDispatch
 
