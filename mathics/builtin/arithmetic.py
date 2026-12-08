@@ -504,7 +504,7 @@ class Element(InfixOperator, SympyFunction):
     Check if $3$ and $a$ are both integers. If $a$ is not defined, then \
 'Element' reduces the condition:
     >> Element[3 | a, Integers]
-     = Element[a, Integers]
+     = (a) ∈ Integers
 
     Infix element Check if $3$ and $a$ are both integers. If $a$ is not defined, then \
     Notice that standard domain names ('Primes', 'Integers', 'Rationals', \
@@ -514,13 +514,14 @@ class Element(InfixOperator, SympyFunction):
     >> Element[a, Real]
      : The second argument Real of Element should be one of: Primes, Integers, \
 Rationals, Algebraics, Reals, Complexes, or Booleans.
-     = Element[a, Real]
+     = a ∈ Real
 
-    You can also use the binary operator \\[Element]:
+    You can also use the binary operator \\[Element] or symbol ∈:
     >> 3 \\[Element] Integers
      = True
 
-
+    >> 3 ∈ Integers
+     = True
     """
 
     eval_error = Builtin.generic_argument_error
