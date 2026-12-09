@@ -506,7 +506,7 @@ class Element(InfixOperator, SympyFunction):
     >> Element[3 | a, Integers]
      = (a) ∈ Integers
 
-    Infix element Check if $3$ and $a$ are both integers. If $a$ is not defined, then \
+    Check if $3$ and $a$ are both integers. If $a$ is not defined, then \
     Notice that standard domain names ('Primes', 'Integers', 'Rationals', \
 'Algebraics', 'Reals', 'Complexes', and 'Booleans')\
     are in plural form. If a singular form is used, a warning is shown:
@@ -1025,7 +1025,7 @@ class Sum(IterationFunction, SympyFunction, PrefixOperator):
     summary_text = "compute a summation"
     sympy_name = "Sum"
 
-    # Do not throw warning message for symbolic iteration bounds
+    # Do not throw a warning message for symbolic iteration bounds
     throw_iterb = False
 
     def get_result(self, elements, is_uniform=False) -> Expression:
@@ -1084,7 +1084,7 @@ class Sum(IterationFunction, SympyFunction, PrefixOperator):
                     for i in bounds[1:]
                 )
             ):
-                # When we have integer bounds, it is better to not use Sympy but
+                # When we have integer bounds, it is better not to use Sympy, but
                 # use Mathics3 evaluation. We turn:
                 # Sum[f[x], {<limits>}] into
                 #   MathicsSum[Table[f[x], {<limits>}]]
