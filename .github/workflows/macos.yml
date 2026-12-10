@@ -29,7 +29,7 @@ jobs:
     - name: Install Mathics3 dependencies
       run: |
         # We can comment out after next Mathics3-Scanner release
-        # python -m pip install -e git+https://github.com/Mathics3/Mathics3-scanner#egg=Mathics3-Scanner[full]
+        python -m pip install -e git+https://github.com/Mathics3/Mathics3-scanner#egg=Mathics3-Scanner[full]
         # git clone --depth 1 https://github.com/Mathics3/Mathics3-scanner.git
         # cd Mathics3-scanner/
         # pip install -e .
