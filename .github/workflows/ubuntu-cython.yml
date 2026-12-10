@@ -23,14 +23,16 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install Mathics3 dependencies
         run: |
-          sudo apt-get update -qq && sudo apt-get install -qq liblapack-dev llvm-dev tesseract-ocr
+          sudo apt-get update && sudo apt upgrade -y
+          apt-cache search liblapack-dev
+          sudo apt-get install -y liblapack-dev llvm-dev tesseract-ocr
           python -m pip install --upgrade pip setuptools wheel
           # We can comment out after next Mathics3-Scanner release
-          # git clone --depth 1 https://github.com/Mathics3/Mathics3-scanner.git
-          # cd Mathics3-scanner/
-          # pip install -e .
-          # bash -x admin-tools/make-JSON-tables.sh
-          # cd ..
+          git clone --depth 1 https://github.com/Mathics3/Mathics3-scanner.git
+          cd Mathics3-scanner/
+          pip install -e .
+          bash -x admin-tools/make-JSON-tables.sh
+          cd ..
 
       - name: Install Mathics3 with Cython and full dependencies
         run: |
