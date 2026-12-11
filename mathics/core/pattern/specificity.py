@@ -420,6 +420,20 @@ def _fixed_arity_expression(pattern) -> bool:
     return True
 
 
+def _repeats_variables(pattern) -> bool:
+    """``_has_repeated_variables()``, kept in the pattern."""
+    try:
+        return pattern._specificity_repeated
+    except AttributeError:
+        pass
+    result = _has_repeated_variables(pattern)
+    try:
+        pattern._specificity_repeated = result
+    except AttributeError:
+        pass
+    return result
+
+
 def _has_repeated_variables(pattern) -> bool:
     """True if some variable name occurs more than once in `pattern`."""
     names: list = []
@@ -574,7 +588,7 @@ def compare_patterns(a, b, extra_tests_a: tuple = (), extra_tests_b: tuple = ())
     `extra_tests_a` and `extra_tests_b` are conditions that are imposed on `a`
     and `b` from outside the patterns (see ``rhs_tests()``).
     """
-    if _has_repeated_variables(a) or _has_repeated_variables(b):
+    if _repeats_variables(a) or _repeats_variables(b):
         return EQUAL if a.expr.sameQ(b.expr) else INCOMPARABLE
     return _compare(a, b, extra_tests_a, extra_tests_b)
 
@@ -620,6 +634,86 @@ def element_discriminator(element) -> tuple | None:
     if _is_blank(core) and core.target_head is not None:
         return "head", None, core.target_head.name
     return None
+
+
+class SignatureIndex:
+    """
+    The rules whose signatures (see ``signature()``) have the same head and
+    number of arguments, indexed by the discriminators of their arguments, to
+    find the ones that are ``compatible()`` with a signature without looking at
+    all of them.
+
+    For each argument it keeps the rules that only match that literal, those
+    that only match expressions with a head, the literals by the head they
+    have, and the rules for which nothing is known about that argument.
+    """
+
+    __slots__ = ("rules", "arguments")
+
+    def __init__(self, arity: int) -> None:
+        self.rules: list = []
+        # For each argument: (literals by key, heads by name, literals by
+        # head name, unknown).
+        self.arguments: list[tuple[dict, dict, dict, list]] = [
+            ({}, {}, {}, []) for _ in range(arity)
+        ]
+
+    @staticmethod
+    def _discard(bucket: list | None, rule) -> None:
+        if bucket is None:
+            return
+        for position, existing in enumerate(bucket):
+            if existing is rule:
+                del bucket[position]
+                return
+
+    def add(self, rule, kinds: tuple) -> None:
+        self.rules.append(rule)
+        for (literals, heads, literals_by_head, unknown), kind in zip(
+            self.arguments, kinds
+        ):
+            if kind is None or (kind[0] == "lit" and kind[2] is None):
+                unknown.append(rule)
+            elif kind[0] == "lit":
+                literals.setdefault(kind[1], []).append(rule)
+                literals_by_head.setdefault(kind[2], []).append(rule)
+            else:
+                heads.setdefault(kind[2], []).append(rule)
+
+    def remove(self, rule, kinds: tuple) -> None:
+        self._discard(self.rules, rule)
+        for (literals, heads, literals_by_head, unknown), kind in zip(
+            self.arguments, kinds
+        ):
+            if kind is None or (kind[0] == "lit" and kind[2] is None):
+                self._discard(unknown, rule)
+            elif kind[0] == "lit":
+                self._discard(literals.get(kind[1]), rule)
+                self._discard(literals_by_head.get(kind[2]), rule)
+            else:
+                self._discard(heads.get(kind[2]), rule)
+
+    def candidates(self, kinds: tuple) -> list:
+        """
+        The rules that may be compatible with a signature that has the
+        discriminators `kinds`: all of the compatible ones and maybe more.
+        It is made with the argument that leaves the fewest. Do not change it.
+        """
+        best, best_size = None, len(self.rules)
+        for argument, kind in enumerate(kinds):
+            if kind is None or kind[2] is None:
+                continue
+            literals, heads, literals_by_head, unknown = self.arguments[argument]
+            if kind[0] == "lit":
+                parts = (literals.get(kind[1]), heads.get(kind[2]), unknown)
+            else:
+                parts = (heads.get(kind[2]), literals_by_head.get(kind[2]), unknown)
+            size = sum(len(part) for part in parts if part)
+            if size < best_size:
+                best, best_size = parts, size
+        if best is None:
+            return self.rules
+        return [rule for part in best if part for rule in part]
 
 
 def is_literal_pattern(pattern) -> bool:
@@ -692,6 +786,11 @@ def strip_conditions(pattern) -> tuple:
     The pattern without the ``Condition``s and ``PatternTest``s around it, and
     their restrictions as a tuple.
     """
+    try:
+        return pattern._specificity_stripped
+    except AttributeError:
+        pass
+    original = pattern
     tests = []
     while True:
         if _is_condition(pattern):
@@ -703,4 +802,11 @@ def strip_conditions(pattern) -> tuple:
         elif _is_named(pattern):
             pattern = pattern.pattern
         else:
-            return pattern, tuple(tests)
+            result = pattern, tuple(tests)
+            break
+    # Patterns do not change, and they are compared many times.
+    try:
+        original._specificity_stripped = result
+    except AttributeError:
+        pass
+    return result

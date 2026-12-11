@@ -1250,6 +1250,17 @@ LITERAL_APPENDED = "literal appended"
 INSERTED = "inserted"
 
 
+def _argument_kinds(pattern, arity: int) -> tuple:
+    """
+    What the pattern of a rule with `arity` arguments says about each of them,
+    see ``mathics.core.pattern.specificity.signature()``.
+    """
+    from mathics.core.pattern.specificity import signature
+
+    sig = signature(pattern)
+    return sig[2] if sig is not None else (None,) * arity
+
+
 def _position_of(values: list[BaseRule], rule: BaseRule, start: int = 0) -> int | None:
     """The position of the very object `rule` in `values`, from `start` on."""
     for position in range(start, len(values)):
@@ -1357,7 +1368,11 @@ class OverlapGroups:
         return literal_key(core.expr)
 
     def _add(self, rule: BaseRule) -> None:
-        from mathics.core.pattern.specificity import overlap_key
+        from mathics.core.pattern.specificity import (
+            SignatureIndex,
+            overlap_key,
+            signature,
+        )
 
         if not is_conditional_rule(rule):
             fingerprint = pattern_fingerprint(rule.pattern.expr)
@@ -1369,21 +1384,28 @@ class OverlapGroups:
         if key is None:
             self.catch_all.append(rule)
         else:
-            self.nonliteral.setdefault(key, []).append(rule)
+            index = self.nonliteral.get(key)
+            if index is None:
+                index = self.nonliteral[key] = SignatureIndex(key[1])
+            index.add(rule, _argument_kinds(rule.pattern, key[1]))
 
     def _remove(self, rule: BaseRule) -> None:
-        from mathics.core.pattern.specificity import overlap_key
+        from mathics.core.pattern.specificity import overlap_key, signature
 
         if not is_conditional_rule(rule):
             self._discard(
                 self.unconditional.get(pattern_fingerprint(rule.pattern.expr)), rule
             )
         if self._is_literal(rule):
-            bucket = self.literal.get(self._literal_key(rule), [])
+            self._discard(self.literal.get(self._literal_key(rule)), rule)
+            return
+        key = overlap_key(rule.pattern)
+        if key is None:
+            self._discard(self.catch_all, rule)
         else:
-            key = overlap_key(rule.pattern)
-            bucket = self.catch_all if key is None else self.nonliteral.get(key, [])
-        self._discard(bucket, rule)
+            index = self.nonliteral.get(key)
+            if index is not None:
+                index.remove(rule, _argument_kinds(rule.pattern, key[1]))
 
     @staticmethod
     def _discard(bucket: Optional[list], rule: BaseRule) -> None:
@@ -1418,7 +1440,13 @@ class OverlapGroups:
             if key is None:
                 candidates = values[region_start:]
             else:
-                candidates = self.nonliteral.get(key, []) + self.catch_all
+                index = self.nonliteral.get(key)
+                found = (
+                    []
+                    if index is None
+                    else index.candidates(_argument_kinds(pattern, key[1]))
+                )
+                candidates = found + self.catch_all
 
         # A rule with the same pattern is replaced, whichever kind of pattern
         # it has (a Flat attribute may have been set in between).

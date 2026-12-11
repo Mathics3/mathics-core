@@ -18,6 +18,7 @@ from mathics.core.pattern.specificity import (
     MORE_SPECIFIC,
     compare_patterns,
     compatible,
+    is_literal_pattern,
     overlap_key,
     signature,
 )
@@ -469,3 +470,68 @@ def test_memoized_function_in_specificity_order():
         assert len(session.evaluate("DownValues[fibm]").elements) == 62
     finally:
         session.evaluate("ClearAll[fibm]")
+
+
+INDEX_POOL = (
+    [f"f[x_, {i}]" for i in range(6)]
+    + [f"f[x_Integer, {i}]" for i in range(6)]
+    + [f"f[x_Real, {i}]" for i in range(3)]
+    + [f"f[{i}, y_]" for i in range(4)]
+    + [f"f[{i}, y_Integer]" for i in range(3)]
+    + ['f["s", y_]', "f[g[1], y_]", "f[g[x_], y_]", "f[1.5, y_]", "f[x_?EvenQ, 3]"]
+    + ["f[x_, y_]", "f[x_Integer, y_]", "f[x_, y_Real]", "f[x_String, y_]"]
+    + ["f[x_] /; x > 0", "f[x_]", "f[x_Integer]", "f[x__]", "g[x_, y_]", "h[x_]"]
+)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_signature_index_finds_every_compatible_rule(seed):
+    """`candidates` never leaves out a rule that is compatible."""
+    from mathics.core.pattern.specificity import SignatureIndex
+
+    order = list(INDEX_POOL)
+    random.Random(seed).shuffle(order)
+    patterns = [pat(source) for source in order]
+    indexes: dict = {}
+    for new in patterns:
+        sig = signature(new)
+        if sig is None:
+            continue
+        index = indexes.get(sig[:2])
+        if index is None:
+            index = indexes[sig[:2]] = SignatureIndex(sig[1])
+        found = {id(p) for p in index.candidates(sig[2])}
+        for existing in index.rules:
+            if compatible(sig, signature(existing)):
+                assert id(existing) in found, (sig, signature(existing))
+        index.add(new, sig[2])
+
+    # Removing leaves the others where they were.
+    for sig_key, index in indexes.items():
+        for existing in list(index.rules)[::2]:
+            index.remove(existing, signature(existing)[2])
+        for existing in index.rules:
+            kinds = signature(existing)[2]
+            assert any(p is existing for p in index.candidates(kinds))
+
+
+@pytest.mark.parametrize("seed", range(15))
+def test_indexed_insertion_gives_the_same_order_as_the_scan(seed):
+    """
+    With the groups (and their index) or comparing with every rule, the rules
+    that are not literal end up in the same order.
+    """
+    order = list(INDEX_POOL)
+    random.Random(seed).shuffle(order)
+    fast, groups = build(order, groups=True)
+    assert groups.usable
+    slow, _ = build(order, groups=False)
+
+    def not_literal(values):
+        return [
+            value.source for value in values if not is_literal_pattern(value.pattern)
+        ]
+
+    assert not_literal(fast) == not_literal(slow)
+    assert len(fast) == len(slow)
+    assert_valid_order(fast)
