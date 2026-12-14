@@ -477,3 +477,6 @@ SYSTEM_SYMBOL_VALUES = symbol_set(
     SymbolSubValues,
     SymbolUpValues,
 )
+SymbolBlock: Final[Symbol] = Symbol("System`Block")
+SymbolModule: Final[Symbol] = Symbol("System`Module")
+SymbolWith: Final[Symbol] = Symbol("System`With")

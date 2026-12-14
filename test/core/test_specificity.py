@@ -535,3 +535,17 @@ def test_indexed_insertion_gives_the_same_order_as_the_scan(seed):
     assert not_literal(fast) == not_literal(slow)
     assert len(fast) == len(slow)
     assert_valid_order(fast)
+
+
+@pytest.mark.parametrize("scope", ["With", "Module", "Block"])
+def test_condition_inside_scoping_construct_does_not_replace_rules(scope):
+    """
+    Rules with the same left-hand side whose conditions are inside
+    ``With``, ``Module`` or ``Block`` are different rules, as in Rubi.
+    """
+    try:
+        session.evaluate(f"fsc[x_] := {scope}[{{y = x}}, 1 /; y > 0]")
+        session.evaluate(f"fsc[x_] := {scope}[{{y = x}}, 2 /; y < 0]")
+        assert len(session.evaluate("DownValues[fsc]").elements) == 2
+    finally:
+        session.evaluate("ClearAll[fsc]")

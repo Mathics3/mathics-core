@@ -9,7 +9,7 @@ import os.path as osp
 import pickle
 import re
 from collections import defaultdict
-from collections.abc import Hashable, Iterable, Sequence
+from collections.abc import Hashable, Iterable, Iterator, Sequence
 from itertools import chain, islice, pairwise
 from typing import Optional
 
@@ -19,17 +19,21 @@ from mathics.core.atoms import Integer, String
 from mathics.core.attributes import A_NO_ATTRIBUTES
 from mathics.core.convert.expression import to_mathics_list
 from mathics.core.element import BaseElement, fully_qualified_symbol_name
+from mathics.core.expression import Expression
 from mathics.core.pattern import BasePattern
 from mathics.core.rules import BaseRule, RewriteRule
 from mathics.core.symbols import Atom, Symbol, SymbolList, strip_context
 from mathics.core.systemsymbols import (
     BLANK_PATTERN_HEADS,
+    SymbolBlock,
     SymbolCondition,
     SymbolDirectedInfinity,
     SymbolHoldPattern,
+    SymbolModule,
     SymbolN,
     SymbolPattern,
     SymbolVerbatim,
+    SymbolWith,
 )
 from mathics.core.util import canonic_filename
 from mathics.settings import ROOT_DIR
@@ -48,6 +52,9 @@ PRINT_FORMS: set[Symbol] = set()
 OUTPUT_FORMS: set[Symbol] = set()
 # OUTPUT_FORMS.update(PRINT_FORMS)
 
+
+# A Condition in the body of these also makes a rule conditional.
+SCOPING_HEADS = (SymbolBlock, SymbolModule, SymbolWith)
 
 # Attributes that Definition had before and that are not used any more; they
 # may be in the state of a Definition that was pickled.
@@ -1179,14 +1186,41 @@ def determine_value_role(
     return None
 
 
+def rhs_conditions(replace: BaseElement) -> Iterator[BaseElement]:
+    """
+    The tests of the ``Condition``s that make a rule with right-hand side
+    `replace` conditional: ``rhs /; test``, also when it is the body of a
+    scoping construct, as in ``With[vars, rhs /; test]``. In that case the
+    whole construct is kept around the test, since the test may depend on
+    the local variables.
+    """
+    scopes: list[tuple[BaseElement, BaseElement]] = []
+    while True:
+        if not isinstance(replace, Expression):
+            return
+        if replace.has_form(SymbolCondition, 2):
+            test = replace.elements[1]
+            for head, variables in reversed(scopes):
+                test = Expression(head, variables, test)
+            yield test
+            replace = replace.elements[0]
+        elif any(replace.has_form(head, 2) for head in SCOPING_HEADS):
+            scopes.append((replace.get_head(), replace.elements[0]))
+            replace = replace.elements[1]
+        else:
+            return
+
+
 def is_conditional_rule(rule: BaseRule) -> bool:
     """
     Check if the replacement rule is a conditional replacement.
     FunctionApplyRules are always considered "conditional", while
-    replacement rules are conditional if the replace attribute is
-    a conditional expression.
+    replacement rules are conditional if the replace attribute has
+    a condition (see ``rhs_conditions()``).
     """
-    return not hasattr(rule, "replace") or rule.replace.has_form(SymbolCondition, 2)
+    return not hasattr(rule, "replace") or any(
+        True for _ in rhs_conditions(rule.replace)
+    )
 
 
 def pattern_fingerprint(expr: BaseElement) -> Hashable:
@@ -1371,6 +1405,7 @@ class OverlapGroups:
         from mathics.core.pattern.specificity import (
             SignatureIndex,
             overlap_key,
+            repeats_variables,
             signature,
         )
 
@@ -1379,6 +1414,10 @@ class OverlapGroups:
             self.unconditional.setdefault(fingerprint, []).append(rule)
         if self._is_literal(rule):
             self.literal.setdefault(self._literal_key(rule), []).append(rule)
+            return
+        # No rule can be more specific than one with a repeated variable, so
+        # it is never looked for when a new rule is compared.
+        if repeats_variables(rule.pattern):
             return
         key = overlap_key(rule.pattern)
         if key is None:
@@ -1425,6 +1464,7 @@ class OverlapGroups:
             MORE_SPECIFIC,
             compatible,
             overlap_key,
+            repeats_variables,
             signature,
         )
 
@@ -1438,7 +1478,11 @@ class OverlapGroups:
             region_start, region_end = self.n_literals, len(values)
             key = overlap_key(pattern)
             if key is None:
-                candidates = values[region_start:]
+                candidates = [
+                    value
+                    for value in values[region_start:]
+                    if not repeats_variables(value.pattern)
+                ]
             else:
                 index = self.nonliteral.get(key)
                 found = (
@@ -1478,6 +1522,10 @@ class OverlapGroups:
         # literal, so only the rules in the same region matter.
         before = set()
         sig = signature(pattern)
+        # A pattern with a repeated variable is never more specific than
+        # another one, so there is nothing to look for.
+        if repeats_variables(pattern):
+            candidates = []
         for existing in candidates:
             if not compatible(sig, signature(existing.pattern)):
                 continue

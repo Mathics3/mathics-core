@@ -420,7 +420,7 @@ def _fixed_arity_expression(pattern) -> bool:
     return True
 
 
-def _repeats_variables(pattern) -> bool:
+def repeats_variables(pattern) -> bool:
     """``_has_repeated_variables()``, kept in the pattern."""
     try:
         return pattern._specificity_repeated
@@ -588,7 +588,7 @@ def compare_patterns(a, b, extra_tests_a: tuple = (), extra_tests_b: tuple = ())
     `extra_tests_a` and `extra_tests_b` are conditions that are imposed on `a`
     and `b` from outside the patterns (see ``rhs_tests()``).
     """
-    if _repeats_variables(a) or _repeats_variables(b):
+    if repeats_variables(a) or repeats_variables(b):
         return EQUAL if a.expr.sameQ(b.expr) else INCOMPARABLE
     return _compare(a, b, extra_tests_a, extra_tests_b)
 
@@ -744,12 +744,14 @@ def rhs_tests(rule) -> tuple:
     ``f[x_] := value /; test``. For the specificity of a rule they count as
     conditions of its pattern.
     """
-    tests = []
     replace = getattr(rule, "replace", None)
-    while replace is not None and replace.has_form(SymbolCondition, 2):
-        tests.append(_Restriction(SymbolCondition, replace.elements[1]))
-        replace = replace.elements[0]
-    return tuple(tests)
+    if replace is None:
+        return ()
+    from mathics.core.definitions import rhs_conditions
+
+    return tuple(
+        _Restriction(SymbolCondition, test) for test in rhs_conditions(replace)
+    )
 
 
 def signature(pattern) -> tuple | None:
