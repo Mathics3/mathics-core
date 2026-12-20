@@ -7,11 +7,9 @@
 Begin["System`Convert`CommonArchiveDump`"]
 
 
-$ZIPHiddenElements = {_String, "FileNamesLegacy"};
-
 $ZIPDocumentedElements = {"FileNames"};
 
-$ZIPAvailableElements = SortBy[Join[$ZIPHiddenElements, $ZIPDocumentedElements], ToString];
+$ZIPAvailableElements = SortBy[$ZIPDocumentedElements], ToString];
 
 GetElements[___] :=
 	"Elements" ->
@@ -30,7 +28,6 @@ ImportExport`RegisterImport[
     AvailableElements -> {"Filenames", "Summary"},  (* names retuned by "Elements" query *)
     BinaryFormat -> True,
     DefaultElement -> "FileNames",
-    HiddenElements -> $ZIPHiddenElements,
     SkipPostImport -> <|
 	    "FileNames" -> Automatic,
 	    "Summary" -> Automatic,
