@@ -9,7 +9,7 @@ Begin["System`Convert`CommonArchiveDump`"]
 
 $ZIPDocumentedElements = {"FileNames"};
 
-$ZIPAvailableElements = SortBy[$ZIPDocumentedElements], ToString];
+$ZIPAvailableElements = SortBy[$ZIPDocumentedElements, ToString];
 
 GetElements[___] :=
 	"Elements" ->
@@ -25,7 +25,7 @@ ImportExport`RegisterImport[
     FunctionChannels -> {"FileNames"},
     (* WMA has this, but I (rocky) am not sure why or what it means:
     AvailableElements -> $ZIPAvailableElements, *)
-    AvailableElements -> {"Filenames", "Summary"},  (* names retuned by "Elements" query *)
+    AvailableElements -> {"Filenames", "Summary"},  (* names returned by "Elements" query *)
     BinaryFormat -> True,
     DefaultElement -> "FileNames",
     SkipPostImport -> <|
