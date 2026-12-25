@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798219846999,
+  "lastUpdate": 1798241914301,
   "repoUrl": "https://github.com/Mathics3/mathics-core",
   "entries": {
     "Mathics3 Core Benchmarks": [
@@ -95188,6 +95188,541 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0018594900877701192",
             "extra": "mean: 108.15177100001468 msec\nrounds: 3"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "vissi@vissi.su",
+            "name": "Slava",
+            "username": "tombouctou"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c5a528be4d5a14395ff4ab1436b4d3e26c0cc2eb",
+          "message": "Point the README and package metadata to mathics3.org (#2158)\n\nThe README and the `Homepage` in `pyproject.toml` (shown on PyPI) still\nlink to mathics.org. This changes them to https://mathics3.org,\nincluding the address of the screenshot in the README.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T18:37:21-05:00",
+          "tree_id": "ff60c91b8452591bd0be8136269fc3caf57455fe",
+          "url": "https://github.com/Mathics3/mathics-core/commit/c5a528be4d5a14395ff4ab1436b4d3e26c0cc2eb"
+        },
+        "date": 1798241912511,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "test/timings/test_regressions.py::test_reference_benchmark",
+            "value": 1,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000814040303811761",
+            "extra": "mean: 1.4430215537197737 msec\nrounds: 242"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[reset::reset]",
+            "value": 17642.28812958816,
+            "unit": "iter/sec",
+            "range": "stddev: 5.998287464898829e-9",
+            "extra": "mean: 81.79333333184029 nsec\nrounds: 3"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[arithmetic::1 + 2]",
+            "value": 32.69115957752262,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000013218636445534088",
+            "extra": "mean: 44.141033000002494 usec\nrounds: 100"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[arithmetic::(*Long Sum*)$u0+$u1+$u2+$u3+$u4+$u5+$u6+...]",
+            "value": 1.8617364035009207,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000058671402744063124",
+            "extra": "mean: 775.0944500017454 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[arithmetic::5 * 3]",
+            "value": 30.737396678024385,
+            "unit": "iter/sec",
+            "range": "stddev: 9.862713971677653e-7",
+            "extra": "mean: 46.94677200009778 usec\nrounds: 100"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[arithmetic::1+2*3]",
+            "value": 15.093043286405994,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000012156072268634982",
+            "extra": "mean: 95.60838899994906 usec\nrounds: 100"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[arithmetic::(1+2)*3]",
+            "value": 15.338892690623203,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000001807867788281078",
+            "extra": "mean: 94.07599249989573 usec\nrounds: 100"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[arithmetic::1/2+3/4]",
+            "value": 3.2464766267846765,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000008327025063662912",
+            "extra": "mean: 444.4885085000436 usec\nrounds: 100"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[arithmetic::5^3]",
+            "value": 20.123576910543,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000013116228569636414",
+            "extra": "mean: 71.70800500003338 usec\nrounds: 100"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[arithmetic::10^100]",
+            "value": 19.836326682220818,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000035630775030351507",
+            "extra": "mean: 72.74641000005033 usec\nrounds: 100"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::ClearAll[F,x]; F[x_]:=x^2]",
+            "value": 6.917248555586061,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00000287940835476665",
+            "extra": "mean: 208.612071999994 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::ClearAll[F,x]; F[x_]:=x^2/;x>4]",
+            "value": 6.78811510021039,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000001579935465240188",
+            "extra": "mean: 212.58059600006618 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::ClearAll[F,x]; F[x_]^:=x^2/;x>4]",
+            "value": 7.4375936390577,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000014775784305251638",
+            "extra": "mean: 194.017262000159 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::ClearAll[u]; u=4;u^2]",
+            "value": 5.900102098941896,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000005748562534783362",
+            "extra": "mean: 244.57569200006904 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::ClearAll[u,z]; u=z;]",
+            "value": 8.842265757605073,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000017543481097750807",
+            "extra": "mean: 163.19590399990602 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::ClearAll[u,z]; u=z/;z>1]",
+            "value": 8.445732692068665,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000002098278112900527",
+            "extra": "mean: 170.85806599999387 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::ClearAll[A,i,j]; A=Table[1.*i*j,{i,20},{...0]",
+            "value": 0.021711794017459995,
+            "unit": "iter/sec",
+            "range": "stddev: 0.001093764637957573",
+            "extra": "mean: 66.46256650000169 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::ClearAll[A,i,j]; A=Table[1.*i*j,{i,20},{...1]",
+            "value": 0.021681747948534006,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0013534188396729177",
+            "extra": "mean: 66.55466880000063 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::ClearAll[A,i,j]; A=Table[1.*i*j,{i,20},{...2]",
+            "value": 0.022327036255514673,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0006144736135753218",
+            "extra": "mean: 64.63112870000174 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::SetAttributes[OrderlessF, Orderless];]",
+            "value": 13.886196035112825,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000024302041885120534",
+            "extra": "mean: 103.91770000012457 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[assign::SetAttributes[FlatF, Flat];]",
+            "value": 13.909145562486598,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000017177245495115747",
+            "extra": "mean: 103.7462399999356 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[symbolic::Expand[(a+b)^5]]",
+            "value": 0.7011096941731749,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00030909111009784577",
+            "extra": "mean: 2.058196550001412 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[symbolic::Expand[(a+b+c)^5]]",
+            "value": 0.19573763503874528,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0004297918608925634",
+            "extra": "mean: 7.372223300001224 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[symbolic::Expand[(a+b+c+d)^5]]",
+            "value": 0.0713750370713623,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0007631772076410596",
+            "extra": "mean: 20.217454349999286 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[symbolic::Expand[(a+b)^10]]",
+            "value": 0.34340783678044673,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00045089439607856277",
+            "extra": "mean: 4.202063550000901 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[symbolic::Nest[F,x,3]]",
+            "value": 11.431091500228478,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000013642378147295172",
+            "extra": "mean: 126.23654999970312 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[symbolic::Nest[FlatF,x,3]]",
+            "value": 10.190330020490153,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000016070411488146664",
+            "extra": "mean: 141.6069500024264 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::NumericQ[Sqrt[2]]]",
+            "value": 3.300009876370379,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000005238267822300801",
+            "extra": "mean: 437.2779500002366 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::NumericQ[Sqrt[-2]]]",
+            "value": 2.112334949720911,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000013461439973972357",
+            "extra": "mean: 683.140499999979 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::NumericQ[Sqrt[2.]]]",
+            "value": 3.42659045941998,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00003721320471799752",
+            "extra": "mean: 421.12460499993176 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::NumericQ[Sqrt[-2.]]]",
+            "value": 3.529536480504086,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000008002007842678911",
+            "extra": "mean: 408.8416599999789 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::Positive[Sqrt[2]]]",
+            "value": 2.040356422347924,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000013173366448629125",
+            "extra": "mean: 707.2399399999085 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::Positive[Sqrt[-2]]]",
+            "value": 1.514280870643902,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000125824089915666",
+            "extra": "mean: 952.9418099999987 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::Positive[Sqrt[2.]]]",
+            "value": 1.9504671251277075,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000011989921966860028",
+            "extra": "mean: 739.8338249998915 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::Positive[Sqrt[-2.]]]",
+            "value": 2.179884334949583,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000003965961197482964",
+            "extra": "mean: 661.9716149999988 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::Negative[Sqrt[2]]]",
+            "value": 2.0456932049268173,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00000897409688167243",
+            "extra": "mean: 705.3948999998738 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::Negative[Sqrt[-2]]]",
+            "value": 1.5319489294498463,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000008449066662027105",
+            "extra": "mean: 941.9514749998825 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::Negative[Sqrt[2.]]]",
+            "value": 1.9306364444907438,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000007904117655740372",
+            "extra": "mean: 747.4330850003241 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::Negative[Sqrt[-2.]]]",
+            "value": 2.1974025334539777,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000004985330267234495",
+            "extra": "mean: 656.6942250000807 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::NonNegative[Sqrt[2]]]",
+            "value": 2.052308237301315,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000009564539763815461",
+            "extra": "mean: 703.1212600000458 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::NonNegative[Sqrt[-2]]]",
+            "value": 1.550527976943749,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000013633689561707346",
+            "extra": "mean: 930.6646350000847 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::NonNegative[Sqrt[2.]]]",
+            "value": 1.9687135350053078,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000011741130805243471",
+            "extra": "mean: 732.9769049999868 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[numeric::NonNegative[Sqrt[-2.]]]",
+            "value": 2.1030636241944882,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00001673503884409542",
+            "extra": "mean: 686.1521149996008 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Range[100]]",
+            "value": 7.723458054277103,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000011157705122334125",
+            "extra": "mean: 186.83619999990242 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Range[1000]]",
+            "value": 2.202379159288887,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000008536294608959003",
+            "extra": "mean: 655.2103200003501 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Table[i, {i, 1, 100}]]",
+            "value": 0.5315713499628681,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00007211154325445406",
+            "extra": "mean: 2.714633799998012 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Table[i^2, {i, 1, 100}]]",
+            "value": 0.1205491033832763,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00011985172245059174",
+            "extra": "mean: 11.970404699998483 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Table[i*j, {i, 1., 10.},{j, 1., 10.}]]",
+            "value": 0.027132641094664442,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0017319676559378757",
+            "extra": "mean: 53.18396939999843 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Plus@@Table[i^2, {i, 1, 100}]]",
+            "value": 0.11757949781844032,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00019377015609231852",
+            "extra": "mean: 12.272731049999948 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Total[Range[100]]]",
+            "value": 2.3426228094059782,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000006071262892554179",
+            "extra": "mean: 615.9854450002911 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Length[Range[1000]]]",
+            "value": 2.0490892739645723,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000010937551357623073",
+            "extra": "mean: 704.2258099998833 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::nonuniformTable=Table[If[i==0,1,1./(1.+i...]",
+            "value": 0.025256242079224563,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002152440112956946",
+            "extra": "mean: 57.135244000008356 msec\nrounds: 2"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::uniformTable=Table[1./(1.+i^2),{i,0,100}...]",
+            "value": 0.036281527441799896,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00004047938835355033",
+            "extra": "mean: 39.77289975000531 msec\nrounds: 2"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Plus@@uniformTable]",
+            "value": 2.2011351108923978,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000007284541377810536",
+            "extra": "mean: 655.5806350000637 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Plus@@nonuniformTable]",
+            "value": 2.1613325156139513,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00000770273903517787",
+            "extra": "mean: 667.6536549998957 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::MatchQ[uniformTable,{__Real}]]",
+            "value": 9.415363920038269,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000004368935931173957",
+            "extra": "mean: 153.2624300000407 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::MatchQ[nonuniformTable,{__Real}]]",
+            "value": 12.279914153522084,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000019808206377540295",
+            "extra": "mean: 117.51072000009799 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Length[nonuniformTable]]",
+            "value": 29.58513371739517,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000002787159791845853",
+            "extra": "mean: 48.775224999957345 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[list::Length[uniformTable]]",
+            "value": 28.41402962069378,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000005411219328102277",
+            "extra": "mean: 50.78552999989938 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::Replace[x, x->y]]",
+            "value": 12.098357335231748,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000002303063479908168",
+            "extra": "mean: 119.27417199999013 usec\nrounds: 50"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::Replace[{x,y}, {x->a, y->b}]]",
+            "value": 10.030001027654738,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000022320097397647833",
+            "extra": "mean: 143.87052900005415 usec\nrounds: 50"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::Hold[FlatF[FlatF[FlatF[FlatF[FlatF[FlatF...]",
+            "value": 11.532529649111865,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000005681420826597638",
+            "extra": "mean: 125.12619500014922 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::Hold[OrderlessF[$u0,$u1,$u2,$u3,$u4,$u5,...0]",
+            "value": 9.331709569313837,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000007146778390648801",
+            "extra": "mean: 154.63635500026385 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::Hold[OrderlessF[$u0,$u1,$u2,$u3,$u4,$u5,...1]",
+            "value": 0.3541518100327578,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000147410323018709",
+            "extra": "mean: 4.074584719999876 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::Cases[{1,2,3,4}, x_Integer /; x>2]]",
+            "value": 3.5864574449963094,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000006819563533596548",
+            "extra": "mean: 402.35289999969837 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::Select[Range[100], PrimeQ]]",
+            "value": 0.3572267446207024,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000658383314956739",
+            "extra": "mean: 4.039511530000226 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::Range[100]/.{a__Integer}->a[[1]]]",
+            "value": 1.444771837009489,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000226144742100195",
+            "extra": "mean: 998.7885399999641 usec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::F@@Join[Range[100],a->1]/.F[a__Integer,O...]",
+            "value": 1.1915080890959644,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00002258408341832354",
+            "extra": "mean: 1.211088339999975 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[pattern::OrderlessF@@Join[Range[100],a->1]/.F[a__...]",
+            "value": 1.2011677137913914,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000017109981111585534",
+            "extra": "mean: 1.2013489350000839 msec\nrounds: 10"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[plot::p=Plot[Sin[2 Pi x],{x,0,3}];]",
+            "value": 0.003387202239850585,
+            "unit": "iter/sec",
+            "range": "stddev: 0.01218418313432305",
+            "extra": "mean: 426.0216696666532 msec\nrounds: 3"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[plot::p=Plot[If[x>1,x,-x],{x,0,3}];]",
+            "value": 0.04648951830759355,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0011238406058276884",
+            "extra": "mean: 31.039718333327453 msec\nrounds: 3"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[plot::p=DensityPlot[x*y,{x,0,3},{y,0,3}];]",
+            "value": 0.026469139973013804,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0007312411398649614",
+            "extra": "mean: 54.517130333323394 msec\nrounds: 3"
+          },
+          {
+            "name": "test/timings/test_regressions.py::test_regression_benchmark[plot::p=Plot3D[x*y,{x,0,3},{y,0,3}];]",
+            "value": 0.019547941663685887,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0017190084880631471",
+            "extra": "mean: 73.81961633333844 msec\nrounds: 3"
           }
         ]
       }
