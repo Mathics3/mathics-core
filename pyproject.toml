@@ -65,7 +65,7 @@ classifiers = [
 dynamic = ["version"]
 
 [project.urls]
-Homepage = "https://mathics.org/"
+Homepage = "https://mathics3.org/"
 Downloads = "https://github.com/Mathics3/mathics-core/releases"
 
 [project.optional-dependencies]
