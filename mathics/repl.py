@@ -18,12 +18,13 @@ from mathics_scanner.location import ContainerKind
 
 import mathics.core as mathics_core
 from mathics import settings
+from mathics.completion import get_completion_candidates
 from mathics.core.atoms import String
 from mathics.core.evaluation import Evaluation, Output
 from mathics.core.expression import Expression
 from mathics.core.parser import MathicsFileLineFeeder, MathicsLineFeeder
 from mathics.core.streams import stream_manager
-from mathics.core.symbols import SymbolNull, strip_context
+from mathics.core.symbols import SymbolNull
 from mathics.core.systemsymbols import SymbolList
 from mathics.eval.files_io.read import channel_to_stream
 from mathics.interrupt import setup_signal_handler
@@ -204,10 +205,7 @@ class TerminalShell(MathicsLineFeeder, SessionShell):
         return result
 
     def get_completion_candidates(self, text):
-        matches = self.definitions.get_matching_names(text + "*")
-        if "`" not in text:
-            matches = [strip_context(m) for m in matches]
-        return matches
+        return get_completion_candidates(self.definitions, text)
 
     def get_out_prompt(self, form=None) -> str:
         """
