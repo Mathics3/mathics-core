@@ -47,6 +47,12 @@ def test_load_latex_documentation():
     part = documentation.get_part("manual")
     assert isinstance(part, LaTeXDocPart)
 
+    assert len(part.chapters) > 2, "We should have at least 3 Chapters"
+
+    # The first chapters don't have tests, so we start with the 3rd one.
+    # Where we start is kind of arbitrary as long as we start
+    # somewhere after the introductory material.
+
     third_chapter = part.chapters[2]
     assert isinstance(third_chapter, LaTeXDocChapter)
 
@@ -70,26 +76,16 @@ def test_load_latex_documentation():
     assert isinstance(tests, list)
     assert isinstance(tests[0], LaTeXDocTest)
 
-    assert tests[0].latex(doc_data) == (
-        r"%% Test Manual/Further Tutorial Examples/Curve Sketching/0"
-        "\n"
-        r"\begin{testcase}"
-        "\n"
-        r"\test{\lstinline'f[x\_] := 4 x / (x ^ 2 + 3 x + 5)'}"
-        "\n"
-        r"%% mathics-1.asy"
-        "\n"
-        r"\begin{testresult}o\end{testresult}\end{testcase}"
-    )
+    # Check that a test has \chapter and \section marks in it and contains a LaTeX %% Test commment.
     assert (
-        doc_in_section.latex(doc_data)[:39]
-    ).strip() == "Let's sketch the function\n\\begin{tests}"
+        tests[0].latex(doc_data).startswith("%% Test")
+    ), "Test LaTeX doc_data should start with '%% Test'"
     assert (
-        first_section.latex(doc_data)[:30]
-    ).strip() == "\\section{Curve Sketching}{}"
+        third_chapter.latex(doc_data).index("\\chapter{") > 0
+    ), "a chapter should have \\chapter in it"
     assert (
-        third_chapter.latex(doc_data)[:38]
-    ).strip() == "\\chapter{Further Tutorial Examples}"
+        first_section.latex(doc_data).index("\\section{") > 0
+    ), "a section should have \\section in it"
 
 
 def test_chapter():

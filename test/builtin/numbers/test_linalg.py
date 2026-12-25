@@ -436,3 +436,54 @@ def test_linalg_modulus_random():
         "  {k, 30}]",
         "True",
     )
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected", "fail_msg", "warnings"),
+    [
+        (None, None, None, None),
+        # Inexact matrices: the stabilizing solution, as in WMA.
+        (
+            "DiscreteRiccatiSolve[{{{1/2}}, {{1}}}, {{{1.}}, {{1}}}] - N[{{8/(-1 + Sqrt[65])}}] // Chop",
+            "{{0}}",
+            "1 by 1, against the exact solution",
+            tuple(),
+        ),
+        (
+            "x = DiscreteRiccatiSolve[{a = {{1, 1}, {0, 1}}, b = {{0}, {1.}}}, {q = {{1, 0}, {0, 1}}, r = {{1}}}]; "
+            "Chop[Transpose[a] . x . a - x - Transpose[a] . x . b . Inverse[r + Transpose[b] . x . b] . Transpose[b] . x . a + q]",
+            "{{0, 0}, {0, 0}}",
+            "the solution satisfies the equation",
+            tuple(),
+        ),
+        # Exact matrices: WMA gives algebraic numbers; left unevaluated.
+        (
+            "DiscreteRiccatiSolve[{{{1/2}}, {{1}}}, {{{1}}, {{1}}}]",
+            "DiscreteRiccatiSolve[{{{1 / 2}}, {{1}}}, {{{1}}, {{1}}}]",
+            "exact input",
+            tuple(),
+        ),
+        # Not a matrix, or of the wrong shape: unevaluated.
+        (
+            "DiscreteRiccatiSolve[{{{1, 2}}, {{1}}}, {{{1.}}, {{1}}}]",
+            "DiscreteRiccatiSolve[{{{1, 2}}, {{1}}}, {{{1.}}, {{1}}}]",
+            "a not square",
+            tuple(),
+        ),
+        (
+            "DiscreteRiccatiSolve[{{{2.}}, {{0.}}}, {{{1.}}, {{1.}}}]",
+            "DiscreteRiccatiSolve[{{{2.}}, {{0.}}}, {{{1.}}, {{1.}}}]",
+            "not stabilizable",
+            ("The matrix equation has no stabilizing solution.",),
+        ),
+        ("ClearAll[a, b, q, r, x]", "Null", None, None),
+    ],
+)
+def test_discrete_riccati_solve(str_expr, str_expected, fail_msg, warnings):
+    check_evaluation(
+        str_expr,
+        str_expected,
+        failure_message=fail_msg,
+        expected_messages=warnings,
+        hold_expected=True,
+    )

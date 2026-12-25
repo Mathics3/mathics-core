@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 """
 Mathematical Functions
 
@@ -7,7 +5,7 @@ Basic arithmetic functions, including complex number arithmetic.
 """
 
 import sys
-from typing import Any, Final, Optional
+from typing import Any, Final
 
 import sympy
 
@@ -30,6 +28,7 @@ from mathics.core.attributes import (
 )
 from mathics.core.builtin import (
     Builtin,
+    InfixOperator,
     IterationFunction,
     MPMathFunction,
     Predefined,
@@ -143,20 +142,22 @@ class Arg(MPMathFunction):
 
     attributes = A_LISTABLE | A_NUMERIC_FUNCTION | A_PROTECTED
     eval_error = Builtin.generic_argument_error
-    expected_args = 1
+    expected_args: Final[int] = 1
 
-    numpy_name = "angle"  # for later
-    mpmath_name = "arg"
-    summary_text = "phase of a complex number"
-    rules = {
+    numpy_name: Final[str] = "angle"  # for later
+    mpmath_name: Final[str] = "arg"
+    summary_text: Final[str] = "phase of a complex number"
+    rules: Final[dict[str, str]] = {
         "Arg[0]": "0",
         "Arg[DirectedInfinity[]]": "1",
         "Arg[DirectedInfinity[a_]]": "Arg[a]",
     }
-    sympy_name = "arg"
+    sympy_name: Final[str] = "arg"
 
-    def eval(self, z, evaluation, options={}):
+    def eval(self, z, evaluation, options=None):
         "Arg[z_]"
+        if options is None:
+            options = {}
         if Expression(SymbolPossibleZeroQ, z).evaluate(evaluation) is SymbolTrue:
             return Integer0
         return SympyFunction.eval(self, z, evaluation)
@@ -181,8 +182,8 @@ class Boole(Builtin):
 
     attributes = A_LISTABLE | A_PROTECTED
     eval_error = Builtin.generic_argument_error
-    expected_args = 2
-    summary_text = "translate 'True' to 1, and 'False' to 0"
+    expected_args: Final[int] = 2
+    summary_text: Final[int] = "translate 'True' to 1, and 'False' to 0"
 
     def eval(self, expr, evaluation: Evaluation):
         "Boole[expr_]"
@@ -214,9 +215,9 @@ class Complex_(Builtin):
     """
 
     eval_error = Builtin.generic_argument_error
-    expected_args = 2
-    name = "Complex"
-    summary_text = "head for complex numbers"
+    expected_args: Final[int] = 2
+    name: Final[str] = "Complex"
+    summary_text: Final[str] = "head for complex numbers"
 
     def eval(self, r, i, evaluation: Evaluation):
         "Complex[r_?NumberQ, i_?NumberQ]"
@@ -261,11 +262,11 @@ language/ref/ConditionalExpression.html</url>
     """
 
     eval_error = Builtin.generic_argument_error
-    expected_args = (2, 3)
-    summary_text = "expression defined under condition"
-    sympy_name = "Piecewise"
+    expected_args: Final[tuple] = (2, 3)
+    summary_text: Final[str] = "expression defined under condition"
+    sympy_name: Final[str] = "Piecewise"
 
-    rules = {
+    rules: Final[dict[str, str]] = {
         "ConditionalExpression[expr_, True]": "expr",
         "ConditionalExpression[expr_, False]": "Undefined",
         "ConditionalExpression[ConditionalExpression[expr_, cond1_], cond2_]": "ConditionalExpression[expr, And@@Flatten[{cond1, cond2}]]",
@@ -351,7 +352,7 @@ class Conjugate(MPMathFunction):
     eval_error = Builtin.generic_argument_error
     expected_args = 1
     mpmath_name = "conj"
-    rules = {
+    rules: Final[dict[str, str]] = {
         "Conjugate[Undefined]": "Undefined",
     }
     summary_text = "compute complex conjugation"
@@ -388,7 +389,7 @@ class DirectedInfinity(SympyFunction):
 
     """
 
-    formats = {
+    formats: Final[dict[str, str]] = {
         "DirectedInfinity[1]": "HoldForm[Infinity]",
         "DirectedInfinity[-1]": "HoldForm[-Infinity]",
         "DirectedInfinity[]": "HoldForm[ComplexInfinity]",
@@ -396,7 +397,7 @@ class DirectedInfinity(SympyFunction):
         "DirectedInfinity[z_?NumericQ]": "HoldForm[z Infinity]",
         "DirectedInfinity[z_Symbol]": "HoldForm[z Infinity]",
     }
-    rules = {
+    rules: Final[dict[str, str]] = {
         "DirectedInfinity[args___] ^ -1": "0",
         # Special arguments:
         "DirectedInfinity[DirectedInfinity[args___]]": "DirectedInfinity[args]",
@@ -486,10 +487,10 @@ class DirectedInfinity(SympyFunction):
             return sympy.zoo
 
 
-class Element(SympyFunction):
+class Element(InfixOperator, SympyFunction):
     """
-    <url>:Element of:https://en.wikipedia.org/wiki/Element_(mathematics)</url> \
-    <url>:WMA link:https://reference.wolfram.com/language/ref/Element.html</url>
+    <url>:Element of a set:https://en.wikipedia.org/wiki/Element_(mathematics)</url> (\
+    <url>:WMA link:https://reference.wolfram.com/language/ref/Element.html</url>)
 
     <dl>
       <dt>'Element'[$expr$, $domain$]
@@ -503,8 +504,9 @@ class Element(SympyFunction):
     Check if $3$ and $a$ are both integers. If $a$ is not defined, then \
 'Element' reduces the condition:
     >> Element[3 | a, Integers]
-     = Element[a, Integers]
+     = (a) ∈ Integers
 
+    Check if $3$ and $a$ are both integers. If $a$ is not defined, then \
     Notice that standard domain names ('Primes', 'Integers', 'Rationals', \
 'Algebraics', 'Reals', 'Complexes', and 'Booleans')\
     are in plural form. If a singular form is used, a warning is shown:
@@ -512,13 +514,19 @@ class Element(SympyFunction):
     >> Element[a, Real]
      : The second argument Real of Element should be one of: Primes, Integers, \
 Rationals, Algebraics, Reals, Complexes, or Booleans.
-     = Element[a, Real]
+     = a ∈ Real
 
+    You can also use the binary operator \\[Element] or symbol ∈:
+    >> 3 \\[Element] Integers
+     = True
+
+    >> 3 ∈ Integers
+     = True
     """
 
     eval_error = Builtin.generic_argument_error
     expected_args = 2
-    messages = {
+    messages: Final[dict[str, str]] = {
         "bset": (
             "The second argument `1` of Element should be one of: "
             "Primes, Integers, Rationals, Algebraics, "
@@ -531,13 +539,12 @@ Rationals, Algebraics, Reals, Complexes, or Booleans.
 
     def eval_wrong_domain(
         self, elem: BaseElement, domain: BaseElement, evaluation: Evaluation
-    ):
+    ) -> None:
         (
             "Element[elem_, domain:(Alternatives["
             "Algebraic, Bool, Integer, Prime, Rational, Real, Complex])]"
         )
         evaluation.message("Element", "bset", domain)
-        return None
 
     def eval_algebraic(self, elem: BaseElement, evaluation: Evaluation):
         """Element[elem_, Algebraics]"""
@@ -1018,7 +1025,7 @@ class Sum(IterationFunction, SympyFunction, PrefixOperator):
     summary_text = "compute a summation"
     sympy_name = "Sum"
 
-    # Do not throw warning message for symbolic iteration bounds
+    # Do not throw a warning message for symbolic iteration bounds
     throw_iterb = False
 
     def get_result(self, elements, is_uniform=False) -> Expression:
@@ -1028,7 +1035,7 @@ class Sum(IterationFunction, SympyFunction, PrefixOperator):
             elements_properties=ElementsProperties(is_uniform=is_uniform),
         )
 
-    def to_sympy(self, expr, **kwargs) -> Optional[SympyExpression]:
+    def to_sympy(self, expr, **kwargs) -> SympyExpression | None:
         """
         Perform summation via sympy.summation
         """
@@ -1061,32 +1068,32 @@ class Sum(IterationFunction, SympyFunction, PrefixOperator):
 
             # FIXME: The below tests on SympyExpression, but really the
             # test should be broader.
-            if isinstance(f_sympy, sympy.core.basic.Basic):
-                # sympy.summation() won't be able to handle Mathics3 functions in
-                # in its first argument, the function parameter.
-                # For example in Sum[Identity[x], {x, 3}], sympy.summation can't
-                # evaluate Identity[x].
-                # In general we want to avoid using Sympy if we can.
-                # If we have integer bounds, we'll use Mathics3's iterator Sum
-                # (which is Plus)
-
-                if evaluation and all(
+            # sympy.summation() won't be able to handle Mathics3 functions in
+            # in its first argument, the function parameter.
+            # For example in Sum[Identity[x], {x, 3}], sympy.summation can't
+            # evaluate Identity[x].
+            # In general we want to avoid using Sympy if we can.
+            # If we have integer bounds, we'll use Mathics3's iterator Sum
+            # (which is Plus)
+            if (
+                isinstance(f_sympy, sympy.core.basic.Basic)
+                and evaluation
+                and all(
                     (hasattr(i, "is_integer") and i.is_integer)
                     or (hasattr(i, "is_finite") and i.is_finite and i.is_constant())
                     for i in bounds[1:]
-                ):
-                    # When we have integer bounds, it is better to not use Sympy but
-                    # use Mathics3 evaluation. We turn:
-                    # Sum[f[x], {<limits>}] into
-                    #   MathicsSum[Table[f[x], {<limits>}]]
-                    # where MathicsSum is self.get_result() our Iteration iterator.
-                    values = Expression(SymbolTable, *expr.elements).evaluate(
-                        evaluation
-                    )
-                    if values.get_head_name() != SymbolTable.get_name():
-                        ret = self.get_result(values.elements).evaluate(evaluation)
-                        # Make sure to convert the result back to sympy.
-                        return ret.to_sympy()
+                )
+            ):
+                # When we have integer bounds, it is better not to use Sympy, but
+                # use Mathics3 evaluation. We turn:
+                # Sum[f[x], {<limits>}] into
+                #   MathicsSum[Table[f[x], {<limits>}]]
+                # where MathicsSum is self.get_result() our Iteration iterator.
+                values = Expression(SymbolTable, *expr.elements).evaluate(evaluation)
+                if values.get_head_name() != SymbolTable.get_name():
+                    ret = self.get_result(values.elements).evaluate(evaluation)
+                    # Make sure to convert the result back to sympy.
+                    return ret.to_sympy()
 
             if None not in bounds:
                 return sympy.summation(f_sympy, bounds)

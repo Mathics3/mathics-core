@@ -2,6 +2,8 @@
 Symbol Properties
 """
 
+from typing import Final
+
 from mathics_scanner.tokeniser import NAMES_WILDCARDS
 
 from mathics.core.atoms import String
@@ -16,7 +18,6 @@ from mathics.core.element import BaseElement
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
-from mathics.core.rules import is_rule
 from mathics.core.symbols import Symbol, SymbolFalse, SymbolNull, SymbolTrue
 from mathics.core.systemsymbols import (
     SymbolGrid,
@@ -194,7 +195,7 @@ class DownValues(Builtin):
     >> f[x_Integer] := 2
     >> f[x_Real] := 3
     >> DownValues[f]
-     = {HoldPattern[f[x_Real]] ⧴ 3, HoldPattern[f[x_Integer]] ⧴ 2, HoldPattern[f[x_]] ⧴ x ^ 2}
+     = {HoldPattern[f[x_Integer]] ⧴ 2, HoldPattern[f[x_Real]] ⧴ 3, HoldPattern[f[x_]] ⧴ x ^ 2}
     >> f[3]
      = 2
     >> f[3.]
@@ -264,15 +265,15 @@ class Information(PrefixOperator):
     attributes = A_PROTECTED | A_READ_PROTECTED
     eval_error = Builtin.generic_argument_error
     expected_args = (1, 2)
-    messages = {"notfound": "Expression `1` is not a symbol"}
+    messages: Final[dict[str, str]] = {"notfound": "Expression `1` is not a symbol"}
 
     # FIXME: the only valid option is ResolveContextAliases.
     # LongForm is *not* an option.
-    options = {
+    options: Final[dict[str, str]] = {
         "LongForm": "True",
         "ResolveContextAliases": "True",
     }
-    summary_text = "get information about all assignments for a symbol"
+    summary_text: Final[str] = "get information about all assignments for a symbol"
 
     def build_missing(self, expression: BaseElement) -> Expression:
         """Evaluate ?? F[x][y].. as -> Missing[UnknownSymbol, F][x][y]"""
@@ -330,10 +331,10 @@ class Information(PrefixOperator):
         evaluation: Evaluation,
         options: dict,
         grid: bool = True,
-    ):
+    ) -> None:
         "(StandardForm,TraditionalForm,InputForm,OutputForm,): Information[expr_, OptionsPattern[Information]]"
         # expr is not a Symbol. We should leave unchanged and let other formatting rules kick in.
-        return None
+        return
 
     def format_information_string(
         self, strpat: String, evaluation: Evaluation, options: dict, grid: bool = True

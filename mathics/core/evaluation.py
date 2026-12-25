@@ -1,11 +1,10 @@
-# -*- coding: utf-8 -*-
-
 import os
 import sys
 import threading
 import time
 from abc import ABC
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union, overload
+from collections.abc import Callable
+from typing import Any, Final, Optional, overload
 
 from mathics_scanner.errors import SyntaxError
 from mathics_scanner.feed import LineFeeder
@@ -61,12 +60,12 @@ SymbolPost = Symbol("System`$Post")
 # MIN_RECURSION_LIMIT is the smallest value allowed for $RecursionLimit, as in WMA:
 # $RecursionLimit = 10 gives "value must be Infinity or an integer at least 20".
 
-MIN_RECURSION_LIMIT = 20
+MIN_RECURSION_LIMIT: Final[int] = 20
 
 # MAX_RECURSION_DEPTH gives the maximum value allowed for $RecursionLimit. It's usually set to its
 # default settings.DEFAULT_MAX_RECURSION_DEPTH.
 
-MAX_RECURSION_DEPTH = max(
+MAX_RECURSION_DEPTH: Final[int] = max(
     settings.DEFAULT_MAX_RECURSION_DEPTH,
     int(os.getenv("MATHICS_MAX_RECURSION_DEPTH", settings.DEFAULT_MAX_RECURSION_DEPTH)),
 )
@@ -108,7 +107,7 @@ def python_stack_size(n) -> int:  # n is a Mathics3 recursion depth
 # lets an evaluation go deeper, 3.11 and 3.14 on, Evaluation.evaluate() runs
 # on a thread whose stack is sized for the deepest recursion allowed.
 
-USE_EVALUATION_THREAD = sys.platform != "emscripten" and not (
+USE_EVALUATION_THREAD: bool = sys.platform != "emscripten" and not (
     (3, 12) <= sys.version_info[:2] < (3, 14)
 )
 
@@ -122,12 +121,14 @@ MAX_INFINITE_RECURSION_DEPTH = (
 )
 
 # threading.stack_size() takes only whole pages: round up to whole MiB.
-_MIB = 2**20
-_stack_size = python_stack_size(max(MAX_RECURSION_DEPTH, MAX_INFINITE_RECURSION_DEPTH))
-EVALUATION_THREAD_STACK_SIZE = (_stack_size + _MIB - 1) // _MIB * _MIB
+_MIB: Final[int] = 2**20
+_stack_size: Final[int] = python_stack_size(
+    max(MAX_RECURSION_DEPTH, MAX_INFINITE_RECURSION_DEPTH)
+)
+EVALUATION_THREAD_STACK_SIZE: Final[int] = (_stack_size + _MIB - 1) // _MIB * _MIB
 
 
-def set_python_recursion_limit(n) -> None:
+def set_python_recursion_limit(n: int) -> None:
     "Sets the required Python recursion limit given $RecursionLimit value"
     python_depth = python_recursion_depth(n)
     sys.setrecursionlimit(python_depth)
@@ -152,7 +153,7 @@ class _Out(KeyComparable):
     def get_sort_key(self):
         return self.element_order
 
-    def get_data(self) -> Dict[str, Any]:
+    def get_data(self) -> dict[str, Any]:
         raise NotImplementedError
 
 
@@ -171,25 +172,25 @@ class Evaluation:
 
         if definitions is None:
             definitions = Definitions()
-        self.current_expression: Optional[BaseElement] = None
+        self.current_expression: BaseElement | None = None
         self.SymbolNull = SymbolNull
 
         # Used in ``mathics.builtin.numbers.constants.get_constant`` and
         # ``mathics.builtin.numeric.N``.
-        self._preferred_n_method: List[str] = []
+        self._preferred_n_method: list[str] = []
 
         self.catch_interrupt = catch_interrupt
         self.definitions: Definitions = definitions
-        self.exc_result: Optional[Symbol] = self.SymbolNull
+        self.exc_result: Symbol | None = self.SymbolNull
         self.format = format
         self.is_boxing = False
 
         # status of last evaluate
         self.last_eval = None
 
-        self.listeners: Dict[str, List[Callable]] = {}
-        self.options: Optional[Dict[str, Any]] = None
-        self.out: List[_Out] = []
+        self.listeners: dict[str, list[Callable]] = {}
+        self.options: dict[str, Any] | None = None
+        self.out: list[_Out] = []
         self.output = output if output else Output()
         self.predetermined_out = None
         self.compound_out_depth = 1
@@ -202,12 +203,12 @@ class Evaluation:
         # A SIGINT that arrived while the evaluation runs on its own thread:
         # check_stopped() calls it, with the frame it was called from, in the
         # evaluating thread.
-        self.interrupt_request: Optional[Callable] = None
+        self.interrupt_request: Callable | None = None
         # True while the evaluating thread shows the interrupt menu.
         self.interrupt_menu_open = False
         # The thread _evaluate() runs on: the only one that takes an
         # interrupt_request.
-        self.evaluating_thread: Optional[threading.Thread] = None
+        self.evaluating_thread: threading.Thread | None = None
 
         # iteration is used to keep track of evaluation chains and is
         # compared against $IterationLimit.
@@ -215,125 +216,18 @@ class Evaluation:
 
         # Interrupt handlers may need access to the shell
         # that invoked the evaluation.
-        self.shell: Optional[LineFeeder] = None
+        self.shell: LineFeeder | None = None
 
         self.stopped = False
         self.timeout = False
-        self.timeout_queue: List[Tuple[float, float]] = []
+        self.timeout_queue: list[tuple[float, float]] = []
         # time.time() after which the current evaluation is stopped, from the
         # timeout given to evaluate(); None for no limit.
-        self.deadline: Optional[float] = None
+        self.deadline: float | None = None
 
         # A place for Trace and friends to store information about the
         # last evaluation
-        self.trace_info: Optional[Any] = None
-
-    def parse(self, query, src_name: str = ""):
-        "Parse a single expression and print the messages."
-        from mathics.core.parser import MathicsSingleLineFeeder
-
-        return self.parse_feeder(MathicsSingleLineFeeder(query, src_name))
-
-    def parse_evaluate(self, query, timeout=None):
-        expr = self.parse(query)
-        if expr is not None:
-            return self.evaluate(expr, timeout)
-
-    def parse_feeder(self, feeder):
-        return self.parse_feeder_returning_code_and_messages(feeder)[0]
-
-    def parse_feeder_returning_code(self, feeder) -> tuple:
-        """
-        Parse a single expression from feeder, print the messages it produces and
-        return the result and the source code for this.
-        """
-        return self.parse_feeder_returning_code_and_messages(feeder)[:2]
-
-    def parse_feeder_returning_code_and_messages(self, feeder) -> tuple:
-        """
-        Parse a single expression from feeder, print the messages it produces and
-        return the result, the source code for this and the evaluated
-        messages created in evaluation.
-
-        If there was a SyntaxError, the source code returned is "" and the result is None.
-        """
-        from mathics.core.parser.util import parse_returning_code
-
-        try:
-            result, source_code = parse_returning_code(self.definitions, feeder)
-        except SyntaxError:
-            result = None
-            source_code = ""
-
-        if result is None:
-            self.recursion_depth = 0
-            self.stopped = False
-        messages = feeder.send_messages(self)
-        return result, source_code, messages
-
-    def evaluate(self, query, timeout=None, format=None):
-        """
-        Evaluate a Mathics3 expression and return the result of evaluation.
-
-        On return, self.exc_result will contain status of various
-        exception types of result like $Aborted, Overflow, Break, or Continue.
-        If none of the above applies, self.exc_result is SymbolNull.
-        """
-        if USE_EVALUATION_THREAD and not getattr(
-            threading.current_thread(), "mathics3_evaluation", False
-        ):
-            return self._evaluate_on_thread(query, timeout, format)
-        return self._evaluate(query, timeout, format)
-
-    def _evaluate_on_thread(self, query, timeout, format):
-        """
-        Run _evaluate() on a thread whose stack holds the deepest recursion
-        allowed, and wait for it. See USE_EVALUATION_THREAD.
-        """
-        outcome: Dict[str, Any] = {}
-
-        def run():
-            try:
-                outcome["result"] = self._evaluate(query, timeout, format)
-            except BaseException as exc:  # SystemExit from Quit[] included
-                outcome["exception"] = exc
-
-        try:
-            previous_stack_size = threading.stack_size(EVALUATION_THREAD_STACK_SIZE)
-            try:
-                worker = threading.Thread(
-                    target=run, name="Mathics3 evaluation", daemon=True
-                )
-                worker.mathics3_evaluation = True  # type: ignore[attr-defined]
-                worker.start()
-            finally:
-                threading.stack_size(previous_stack_size)
-        except (RuntimeError, ValueError, MemoryError):
-            # No thread with that stack here: evaluate on this one.
-            return self._evaluate(query, timeout, format)
-
-        # A SIGINT handler that looks through the interrupted frames for a
-        # local named "evaluation" finds it here, and sees from
-        # evaluating_thread that it must hand the interrupt over.
-        evaluation = self  # noqa: F841
-        evaluating_thread = worker  # noqa: F841
-        while True:
-            try:
-                worker.join()
-                break
-            except KeyboardInterrupt:
-                # Signals reach only the main thread: pass it on.
-                from timed_threads import async_raise
-
-                if worker.is_alive() and worker.ident is not None:
-                    try:
-                        async_raise(worker.ident, KeyboardInterrupt)
-                    except ValueError:
-                        pass  # the thread has just finished
-
-        if "exception" in outcome:
-            raise outcome["exception"]
-        return outcome["result"]
+        self.trace_info: Any | None = None
 
     def _evaluate(self, query, timeout=None, format=None):
         if self.evaluating_thread is None or not self.evaluating_thread.is_alive():
@@ -422,7 +316,7 @@ class Evaluation:
                 text = str(exc)
                 if (
                     text == "mpz.pow outrageous exponent"
-                    or text == "mpq.pow outrageous exp num"  # noqa
+                    or text == "mpq.pow outrageous exp num"
                 ):
                     self.message("General", "ovfl")
                     self.exc_result = Expression(SymbolOverflow)
@@ -517,6 +411,86 @@ class Evaluation:
             line -= 1
         return result
 
+    def _evaluate_on_thread(
+        self, query: str, timeout: float | None, format: Symbol | None
+    ) -> dict[str, Any]:
+        """
+        Run _evaluate() on a thread whose stack holds the deepest recursion
+        allowed, and wait for it. See USE_EVALUATION_THREAD.
+        """
+        outcome: dict[str, Any] = {}
+
+        def run():
+            try:
+                outcome["result"] = self._evaluate(query, timeout, format)
+            except BaseException as exc:  # SystemExit from Quit[] included
+                outcome["exception"] = exc
+
+        try:
+            previous_stack_size = threading.stack_size(EVALUATION_THREAD_STACK_SIZE)
+            try:
+                worker = threading.Thread(
+                    target=run, name="Mathics3 evaluation", daemon=True
+                )
+                worker.mathics3_evaluation = True  # type: ignore[attr-defined]
+                worker.start()
+            finally:
+                threading.stack_size(previous_stack_size)
+        except (RuntimeError, ValueError, MemoryError):
+            # No thread with that stack here: evaluate on this one.
+            return self._evaluate(query, timeout, format)
+
+        # A SIGINT handler that looks through the interrupted frames for a
+        # local named "evaluation" finds it here, and sees from
+        # evaluating_thread that it must hand the interrupt over.
+        evaluation = self  # noqa: F841
+        evaluating_thread = worker  # noqa: F841
+        while True:
+            try:
+                worker.join()
+                break
+            except KeyboardInterrupt:
+                # Signals reach only the main thread: pass it on.
+                from timed_threads import async_raise
+
+                if worker.is_alive() and worker.ident is not None:
+                    try:
+                        async_raise(worker.ident, KeyboardInterrupt)
+                    except ValueError:
+                        pass  # the thread has just finished
+
+        if "exception" in outcome:
+            raise outcome["exception"]
+        return outcome["result"]
+
+    def error(self, symbol, tag, *msgs) -> None:
+        # Temporarily reset the recursion limit, to allow the message being
+        # formatted
+        self.recursion_depth, depth = 0, self.recursion_depth
+        try:
+            self.message(symbol, tag, *msgs)
+        finally:
+            self.recursion_depth = depth
+        raise AbortInterrupt
+
+    def error_args(self, symbol, given, *needed) -> None:
+        self.message_args(symbol, given, *needed)
+        raise AbortInterrupt
+
+    def evaluate(self, query, timeout=None, format=None):
+        """
+        Evaluate a Mathics3 expression and return the result of evaluation.
+
+        On return, self.exc_result will contain status of various
+        exception types of result like $Aborted, Overflow, Break, or Continue.
+        If none of the above applies, self.exc_result is SymbolNull.
+        """
+        if USE_EVALUATION_THREAD and not getattr(
+            threading.current_thread(), "mathics3_evaluation", False
+        ):
+            return self._evaluate_on_thread(query, timeout, format)
+        return self._evaluate(query, timeout, format)
+
     def get_stored_result(self, eval_result, output_forms):
         """Return `eval_result` stripped of any format, e.g. FullForm, MathML, TeX
         that it might have been wrapped in.
@@ -533,14 +507,12 @@ class Evaluation:
         self.stopped = True
 
     @overload
-    def format_output(
-        self, expr: BaseElement, format: Optional[dict] = None
-    ) -> dict: ...
+    def format_output(self, expr: BaseElement, format: dict | None = None) -> dict: ...
 
     @overload
     def format_output(
-        self, expr: BaseElement, format: Optional[str] = None
-    ) -> Union[BaseElement, str, None]: ...
+        self, expr: BaseElement, format: str | None = None
+    ) -> BaseElement | str | None: ...
 
     def format_output(self, expr, format=None):
         """
@@ -557,7 +529,7 @@ class Evaluation:
             format = self.format
 
         if isinstance(format, dict):
-            return dict((k, self.format_output(expr, f)) for k, f in format.items())
+            return {k: self.format_output(expr, f) for k, f in format.items()}
 
         from mathics.core.expression import BoxError, Expression
 
@@ -664,6 +636,49 @@ class Evaluation:
         self.output.out(self.out[-1])
         return message
 
+    def parse(self, query, src_name: str = ""):
+        "Parse a single expression and print the messages."
+        from mathics.core.parser import MathicsSingleLineFeeder
+
+        return self.parse_feeder(MathicsSingleLineFeeder(query, src_name))
+
+    def parse_evaluate(self, query, timeout=None):
+        expr = self.parse(query)
+        if expr is not None:
+            return self.evaluate(expr, timeout)
+
+    def parse_feeder(self, feeder):
+        return self.parse_feeder_returning_code_and_messages(feeder)[0]
+
+    def parse_feeder_returning_code(self, feeder) -> tuple:
+        """
+        Parse a single expression from feeder, print the messages it produces and
+        return the result and the source code for this.
+        """
+        return self.parse_feeder_returning_code_and_messages(feeder)[:2]
+
+    def parse_feeder_returning_code_and_messages(self, feeder) -> tuple:
+        """
+        Parse a single expression from feeder, print the messages it produces and
+        return the result, the source code for this and the evaluated
+        messages created in evaluation.
+
+        If there was a SyntaxError, the source code returned is "" and the result is None.
+        """
+        from mathics.core.parser.util import parse_returning_code
+
+        try:
+            result, source_code = parse_returning_code(self.definitions, feeder)
+        except SyntaxError:
+            result = None
+            source_code = ""
+
+        if result is None:
+            self.recursion_depth = 0
+            self.stopped = False
+        messages = feeder.send_messages(self)
+        return result, source_code, messages
+
     def print_out(self, text) -> None:
         from mathics.core.convert.python import from_python
 
@@ -682,20 +697,6 @@ class Evaluation:
         self.output.out(self.out[-1])
         if settings.DEBUG_PRINT:
             print("OUT: " + text)
-
-    def error(self, symbol, tag, *msgs) -> None:
-        # Temporarily reset the recursion limit, to allow the message being
-        # formatted
-        self.recursion_depth, depth = 0, self.recursion_depth
-        try:
-            self.message(symbol, tag, *msgs)
-        finally:
-            self.recursion_depth = depth
-        raise AbortInterrupt
-
-    def error_args(self, symbol, given, *needed) -> None:
-        self.message_args(symbol, given, *needed)
-        raise AbortInterrupt
 
     def message_args(self, symbol, given, *needed) -> None:
         from mathics.core.symbols import Symbol
@@ -769,7 +770,7 @@ class Evaluation:
 
 # TODO: rethink what we want/need here
 class Message(_Out):
-    def __init__(self, symbol: Union[Symbol, str], tag: str, text: str) -> None:
+    def __init__(self, symbol: Symbol | str, tag: str, text: str) -> None:
         """
         A Mathics3 message of some sort. ``symbol`` can either
         be a symbol or a string.
@@ -783,7 +784,7 @@ class Message(_Out):
         something that is JSON serializable and a Mathics3 Symbol is
         not like this.
         """
-        super(Message, self).__init__()
+        super().__init__()
         self.is_message = True  # Why do we need this?
         self.symbol = symbol
         self.tag = tag
@@ -807,7 +808,7 @@ class Message(_Out):
 
 class Print(_Out):
     def __init__(self, text) -> None:
-        super(Print, self).__init__()
+        super().__init__()
         self.is_print = True
         self.text = text
 
@@ -846,7 +847,7 @@ class Output(ABC):
         raise NotImplementedError
 
 
-OutputLines = List[str]
+OutputLines = list[str]
 
 
 class Result:
@@ -874,7 +875,7 @@ class Result:
     """
 
     def __init__(
-        self, out: List[_Out], result, line_no: int, last_eval=None, form=None
+        self, out: list[_Out], result, line_no: int, last_eval=None, form=None
     ) -> None:
         self.out = out
         self.result = result
