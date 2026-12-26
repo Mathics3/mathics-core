@@ -78,7 +78,7 @@ LIST_RE = re.compile(r"(?s)<(?P<tag>ul|ol)>(?P<content>.*?)</(?P=tag)>")
 MATHICS_RE = re.compile(r"(?<!\\)\'(.*?)(?<!\\)\'")
 
 PYTHON_RE = re.compile(r"(?s)<python>(.*?)</python>")
-QUOTATIONS_RE = re.compile(r"\"([\w\s,]*?)\"")
+QUOTATIONS_RE = re.compile(r"(?<!title=)\"([\w\s,]*?)\"")
 REF_RE = re.compile(r'<ref label="(?P<label>.*?)">')
 SPECIAL_COMMANDS = {
     "LaTeX": (r"<em>LaTeX</em>", r"\LaTeX{}"),

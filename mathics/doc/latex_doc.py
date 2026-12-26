@@ -148,7 +148,7 @@ def escape_latex(text):
     """
     # Single line, no spaces,  maybe a Symbol name
     if "\n" not in text and " " not in text:
-        if MATHICS_VARIABLE_NAME.match(text):
+        if MATHICS_VARIABLE_NAME.fullmatch(text):
             text = text.replace("$", r"\$")
             return text
 
