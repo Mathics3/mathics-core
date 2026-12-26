@@ -6,6 +6,7 @@ Tests here check the compatibility of
 the  default behavior of the different assignment operators
 with WMA.
 """
+
 # TODO: consider splitting this module into sub-modules.
 
 from test.helper import check_arg_counts, check_evaluation
@@ -134,3 +135,29 @@ def test_assignment_with_messages(expr, expect, assert_msg, expected_msgs):
     check_evaluation(
         expr, expect, failure_message=assert_msg, expected_messages=expected_msgs
     )
+
+
+@pytest.mark.parametrize(
+    "value_role",
+    ["DownValues", "OwnValues", "UpValues", "SubValues", "NValues"],
+)
+def test_assign_value_role_of_protected_symbol(value_role):
+    """
+    Assigning ``<value_role>[sym] = ...`` to a Protected symbol issues a
+    message and leaves the definition untouched.
+    """
+    check_evaluation(
+        "fProtectedRole[x_] := x; Protect[fProtectedRole]; Null",
+        "Null",
+    )
+    try:
+        check_evaluation(
+            f"{value_role}[fProtectedRole] = {{}}",
+            "{}",
+            expected_messages=("Symbol fProtectedRole is Protected.",),
+        )
+        check_evaluation("Length[DownValues[fProtectedRole]]", "1")
+    finally:
+        check_evaluation(
+            "Unprotect[fProtectedRole]; ClearAll[fProtectedRole]; Null", "Null"
+        )
