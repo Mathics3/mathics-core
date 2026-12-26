@@ -5,7 +5,6 @@ Number theoretic functions
 """
 import mpmath
 import sympy
-from packaging.version import Version
 from sympy.utilities.iterables import ordered_partitions
 
 from mathics.core.atoms import Integer, Integer0, Integer10, Rational, Real
@@ -825,9 +824,7 @@ class PartitionsP(SympyFunction):
     summary_text = "number of unrestricted partitions"
     # The name of this function changed in Sympy version 1.13.0.
     # This supports backward compatibility.
-    sympy_name = (
-        "npartitions" if Version(sympy.__version__) < Version("1.13.0") else "partition"
-    )
+    sympy_name = "partition"
 
     def eval(self, n, evaluation: Evaluation):
         """PartitionsP[n_Integer]"""
