@@ -13,7 +13,7 @@ modules for WL Built-in functions, variables, core primitives,
 e.g., Symbol, a parser to create Expressions, and an evaluator to
 execute them.
 
-The home page for Mathics3 is https://mathics.org, where you will find a list of screenshots and components making up the system.
+The home page for Mathics3 is https://mathics3.org, where you will find a list of screenshots and components making up the system.
 
 Installing
 ----------
@@ -97,7 +97,7 @@ Mathics3 is released under the GNU General Public License Version 3 (GPL3).
 
 .. _PyPI: https://pypi.org/project/Mathics/
 .. |mathicsscript| image:: https://github.com/Mathics3/mathicsscript/blob/master/screenshots/mathicsscript1.gif
-.. |mathicssserver| image:: https://mathics.org/images/mathicsserver.png
+.. |mathicssserver| image:: https://mathics3.org/images/mathicsserver.png
 .. |Latest Version| image:: https://badge.fury.io/py/Mathics3.svg
 		 :target: https://badge.fury.io/py/Mathics3
 .. |PyPI Installs| image:: https://pepy.tech/badge/Mathics3
