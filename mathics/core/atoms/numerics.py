@@ -1,5 +1,5 @@
 """
-Numeric types: Number, Integer Real, MachineReal, PrecisionReal, Complex, Rational
+Numeric types: Number, Integer, Real, MachineReal, PrecisionReal, Complex, Rational
 """
 
 # Note: Python warns of ambiguity with NumPy's module numpy.numerics if we name this file numeric.py
@@ -194,7 +194,7 @@ class Number(Atom, ImmutableValueMixin, NumericOperators, Generic[T]):
         Convert self.value to an mpmath number with precision ``precision``
         If ``precision`` is None, use mpmath's default precision.
 
-        A mpmath number is the default implementation for Number.
+        An mpmath number is the default implementation for Number.
         There are kinds of numbers, like Rational or Complex, that
         need to work differently than this default, and they will
         change the implementation accordingly.
@@ -646,7 +646,7 @@ class MachineReal(Real[float | mpmath.mpf]):
     @property
     def is_approx_zero(self) -> bool:
         # In WMA, Chop[10.^(-10)] == 0,
-        # so, lets take it.
+        # so, let's take it.
         res = abs(self.value) <= 1e-10
         return res
 
@@ -728,7 +728,7 @@ class PrecisionReal(Real[sympy_Float]):
     the precision is the one of the sympy.Float. For a zero, the
     decimal precision is its accuracy.
 
-    Also as in WMA, a number with fewer than MIN_STORED_BITS bits of
+    Also, as in WMA, a number with fewer than MIN_STORED_BITS bits of
     precision keeps its value with that many bits in ``_extended``, so
     that 1.4`2 is not 1.400390625. ``value`` is the value rounded to the
     precision, as everywhere else; the arithmetic that tracks the error
@@ -751,7 +751,7 @@ class PrecisionReal(Real[sympy_Float]):
     _precision_reals: dict[tuple, "PrecisionReal"] = {}
 
     # Note: We have no _value attribute or value property .
-    # value attribute comes from Number.value
+    # The value attribute comes from Number.value
 
     def __new__(
         cls, value, precision10: Optional[float] = None, extended=None
@@ -1152,7 +1152,7 @@ class Complex(Number[tuple[Number[T], Number[T], Optional[int]]]):
         When `None` is returned, no precision has been defined, and this object's value is
         exact.
 
-        This function is called by property method `is_inexact`.
+        This function is called by the property method `is_inexact`.
         """
         return self._precision
 
