@@ -117,7 +117,7 @@ class Accuracy(Builtin):
     >> Accuracy[z] == -Log[10, Sqrt[10^(-2 Accuracy[Re[z]]) + 10^(-2 Accuracy[Im[z]])]]
      = True
 
-    Accuracy of expressions is given by the minimum accuracy of its elements:
+    Accuracy of expressions is given by the minimum accuracy of their elements:
     >> Accuracy[F[1, Pi, A]]
      = Infinity
 
