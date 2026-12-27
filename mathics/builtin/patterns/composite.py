@@ -460,7 +460,7 @@ class Pattern(PatternObject):
     formats = {
         "Verbatim[Pattern][symbol_, "
         "pattern_?(!MatchQ[#, _Blank|_BlankSequence|_BlankNullSequence]&)]": (
-            'Infix[{symbol, pattern}, ":", 150, Left]'
+            'HoldForm[Infix[{symbol, pattern}, ":", 150, Left]]'
         )
     }
     summary_text = "a named pattern"

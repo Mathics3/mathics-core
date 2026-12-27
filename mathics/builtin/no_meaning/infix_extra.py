@@ -37,7 +37,7 @@ class DirectedEdge(InfixOperator):
 
     formats = {
         (("InputForm", "OutputForm", "StandardForm"), "DirectedEdge[args__]"): (
-            'Infix[{args}, "→"]'
+            'HoldForm[Infix[{args}, "→"]]'
         ),
     }
 
@@ -73,7 +73,7 @@ class UndirectedEdge(InfixOperator):
 
     formats = {
         (("InputForm", "OutputForm", "StandardForm"), "UndirectedEdge[args__]"): (
-            'Infix[{args}, "\\[UndirectedEdge]"]'
+            'HoldForm[Infix[{args}, "\\[UndirectedEdge]"]]'
         ),
     }
 
