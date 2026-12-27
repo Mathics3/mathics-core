@@ -224,7 +224,7 @@ def series_times_series(series1, series2):
 
 def _series_times_rational_power(series, num_power, den_power):
     """
-    Tries to reduce the producto of a series with a power of the basic monomial
+    Tries to reduce the product of a series with a power of the basic monomial
     to a single series. None if it is not possible
     """
     data, nmin, nmax, den = series
@@ -245,7 +245,7 @@ def _series_times_rational_power(series, num_power, den_power):
 def reduce_series_trailing_zeros(series):
     """
     Reduce the series representation to start with a non-zero
-    coefficient, and to remove coefficients of order larger that
+    coefficient, and to remove coefficients of order larger than
     nmax
     """
     data, nmin, nmax, den = series
