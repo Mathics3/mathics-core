@@ -12,6 +12,7 @@ from mathics.doc.latex_doc import (
     LaTeXDocText,
     LaTeXDocumentationEntry,
     LaTeXMathicsDocumentation,
+    escape_latex,
 )
 
 # Load the documentation once.
@@ -116,3 +117,20 @@ def test_chapter():
         count += 1
 
     assert count == 1, "The section is rendered twice"
+
+
+def test_subsection_markup():
+    """
+    Check that <subsection> tags are converted into LaTeX subsections.
+    """
+    assert (
+        escape_latex('Some text.\n\n<subsection title="Complex Numbers">\nMore "text".')
+        == "Some text.\n\n\n\\subsection{Complex Numbers}\n\nMore ``text''."
+    )
+    assert escape_latex("</subsection>") == ""
+
+    part = LATEX_DOCUMENTATION.get_part("manual")
+    latex_part = part.latex({}, quiet=True)
+    assert "\\subsection{Errors in Sums and Products}" in latex_part
+    assert "<subsection" not in latex_part
+    assert "</subsection>" not in latex_part
