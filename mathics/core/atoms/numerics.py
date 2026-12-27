@@ -1,5 +1,5 @@
 """
-Numeric types: Number, Integer Real, MachineReal, PrecisionReal, Complex, Rational
+Numeric types: Number, Integer, Real, MachineReal, PrecisionReal, Complex, Rational
 """
 
 # Note: Python warns of ambiguity with NumPy's module numpy.numerics if we name this file numeric.py
@@ -17,7 +17,7 @@ Numeric types: Number, Integer Real, MachineReal, PrecisionReal, Complex, Ration
 import math
 import re
 from functools import cache
-from typing import Any, Generic, Optional, TypeVar, Union
+from typing import Any, Final, Generic, Optional, TypeVar, Union
 
 import mpmath
 import sympy
@@ -107,14 +107,14 @@ class Number(Atom, ImmutableValueMixin, NumericOperators, Generic[T]):
 
     def get_float_value(
         self, evaluation=None, permit_complex: bool = False
-    ) -> Optional[Union[complex, float]]:
+    ) -> complex | float | None:
         try:
             return float(self._value)
         except Exception:
             return None
 
     @property
-    def int_value(self) -> Optional[int]:
+    def int_value(self) -> int | None:
         return None
 
     @property
@@ -165,7 +165,7 @@ class Number(Atom, ImmutableValueMixin, NumericOperators, Generic[T]):
         return super().pattern_precedence
 
     @property
-    def precision(self) -> Optional[int]:
+    def precision(self) -> int | None:
         """
         Returns the default specification for precision in N and other
         numerical functions.
@@ -175,7 +175,7 @@ class Number(Atom, ImmutableValueMixin, NumericOperators, Generic[T]):
         """
         return None
 
-    def round(self, d: Optional[int] = None) -> "Number":
+    def round(self, d: int | None = None) -> "Number":
         """
         Produce a Real approximation of ``self`` with decimal precision ``d``.
         """
@@ -189,12 +189,12 @@ class Number(Atom, ImmutableValueMixin, NumericOperators, Generic[T]):
         except Exception:
             return None
 
-    def to_mpmath(self, precision: Optional[int] = None) -> mpmath.mpf:
+    def to_mpmath(self, precision: int | None = None) -> mpmath.mpf:
         """
         Convert self.value to an mpmath number with precision ``precision``
         If ``precision`` is None, use mpmath's default precision.
 
-        A mpmath number is the default implementation for Number.
+        An mpmath number is the default implementation for Number.
         There are kinds of numbers, like Rational or Complex, that
         need to work differently than this default, and they will
         change the implementation accordingly.
@@ -274,7 +274,7 @@ class Integer(Number[int]):
     # The key is the Integer's Python `int` value, and the
     # dictionary's value is the corresponding Mathics3 Integer object.
     _integers: dict[int, "Integer"] = {}
-    _sympy: Optional[sympy_numbers.Integer]
+    _sympy: sympy_numbers.Integer | None
     hash: int
     _value: int
 
@@ -385,7 +385,7 @@ class Integer(Number[int]):
         # error.
         return self._value == 0
 
-    def round(self, d: Optional[int] = None) -> Union["MachineReal", "PrecisionReal"]:
+    def round(self, d: int | None = None) -> Union["MachineReal", "PrecisionReal"]:
         """Produce a Real approximation rounding value of ``Integer`` with
         decimal precision ``d``.
 
@@ -432,14 +432,14 @@ class Integer(Number[int]):
         update(b"System`Integer>" + str(self._value).encode("utf8"))
 
 
-Integer0 = Integer(0)
-Integer1 = Integer(1)
-Integer2 = Integer(2)
-Integer3 = Integer(3)
-Integer4 = Integer(4)
-Integer310 = Integer(310)
-Integer10 = Integer(10)
-IntegerM1 = Integer(-1)
+Integer0: Final[Integer] = Integer(0)
+Integer1: Final[Integer] = Integer(1)
+Integer2: Final[Integer] = Integer(2)
+Integer3: Final[Integer] = Integer(3)
+Integer4: Final[Integer] = Integer(4)
+Integer310: Final[Integer] = Integer(310)
+Integer10: Final[Integer] = Integer(10)
+IntegerM1: Final[Integer] = Integer(-1)
 
 
 def _tolerance_prec(x: Union["MachineReal", "PrecisionReal"]) -> int:
@@ -454,7 +454,7 @@ def _tolerance_prec(x: Union["MachineReal", "PrecisionReal"]) -> int:
     return max(1, int(round((precision10 + 1) * LOG2_10)))
 
 
-def extended_float(value, d) -> Optional[sympy.Float]:
+def extended_float(value, d) -> sympy.Float | None:
     """
     The exact number ``value`` with MIN_STORED_BITS bits, for a
     PrecisionReal with ``d`` decimal digits that has fewer.
@@ -646,7 +646,7 @@ class MachineReal(Real[float | mpmath.mpf]):
     @property
     def is_approx_zero(self) -> bool:
         # In WMA, Chop[10.^(-10)] == 0,
-        # so, lets take it.
+        # so, let's take it.
         res = abs(self.value) <= 1e-10
         return res
 
@@ -728,7 +728,7 @@ class PrecisionReal(Real[sympy_Float]):
     the precision is the one of the sympy.Float. For a zero, the
     decimal precision is its accuracy.
 
-    Also as in WMA, a number with fewer than MIN_STORED_BITS bits of
+    Also, as in WMA, a number with fewer than MIN_STORED_BITS bits of
     precision keeps its value with that many bits in ``_extended``, so
     that 1.4`2 is not 1.400390625. ``value`` is the value rounded to the
     precision, as everywhere else; the arithmetic that tracks the error
@@ -751,7 +751,7 @@ class PrecisionReal(Real[sympy_Float]):
     _precision_reals: dict[tuple, "PrecisionReal"] = {}
 
     # Note: We have no _value attribute or value property .
-    # value attribute comes from Number.value
+    # The value attribute comes from Number.value
 
     def __new__(
         cls, value, precision10: Optional[float] = None, extended=None
@@ -1152,7 +1152,7 @@ class Complex(Number[tuple[Number[T], Number[T], Optional[int]]]):
         When `None` is returned, no precision has been defined, and this object's value is
         exact.
 
-        This function is called by property method `is_inexact`.
+        This function is called by the property method `is_inexact`.
         """
         return self._precision
 
