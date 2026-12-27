@@ -11,7 +11,7 @@ Representation of Numbers
 Integers and Real numbers with any number of digits, automatically tagging \
 numerical precision when appropriate.
 
-Precision is not "guarded" through the evaluation process. Only integer \
+Precision is not "guarded" during evaluation. Only integer \
 precision is supported.
 
 However, things like 'N[Pi, 100]' should work as expected.
@@ -95,7 +95,7 @@ class Accuracy(Builtin):
     </dl>
 
     <i>Notice that the result could be slightly different from the result obtained \
-    in WMA, due to differences in the internal representation of the real numbers.</i>
+    in WMA because of differences in the internal representation of real numbers.</i>
 
     'Accuracy' of a real number is estimated from its value and its precision:
 
@@ -411,7 +411,7 @@ class RealDigits(Builtin):
     >> RealDigits[123.45, 10, 18]
      = {{1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Indeterminate, Indeterminate}, 3}
 
-    Return 25 digits of in base 10:
+    Return 25 digits in base 10:
     >> RealDigits[Pi, 10, 25]
      = {{3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6, 2, 6, 4, 3}, 1}
 
@@ -462,7 +462,7 @@ class RealDigits(Builtin):
     def eval(self, n, evaluation):
         "%(name)s[n_]"
 
-        # Handling the testcases that throw the error message and return the
+        # Handling the test cases that throw the error message and return the
         # output that doesn't include `base` argument
         if isinstance(n, Symbol) and n.name.startswith("System`"):
             evaluation.message("RealDigits", "ndig", n)
@@ -621,7 +621,7 @@ class MaxPrecision(Predefined):
     <dl>
       <dt>'\$MaxPrecision'
       <dd>represents the maximum number of digits of precision permitted \
-          in abitrary-precision numbers.
+          in arbitrary-precision numbers.
     </dl>
 
     >> $MaxPrecision
@@ -779,7 +779,7 @@ class MinPrecision(Builtin):
     <dl>
       <dt>'\$MinPrecision'
       <dd>represents the minimum number of digits of precision permitted in \
-          abitrary-precision numbers.
+          arbitrary-precision numbers.
     </dl>
 
     >> $MinPrecision
@@ -819,7 +819,7 @@ class Precision(Builtin):
       <dd>examines the number of significant digits of $expr$.
     </dl>
 
-    <i>Note that the result could be slightly different than the obtained \
+    <i>Note that the result could be slightly different than the one obtained \
     in WMA, due to differences in the internal representation of the real numbers.</i>
 
     The precision of an exact number, e.g., an Integer, is 'Infinity':
@@ -856,7 +856,7 @@ class Precision(Builtin):
     >> (Accuracy[z] == Precision[z] + Log[z])/.z-> 37.`
      = True
 
-    Following WMA, values in Machine Real representation starting with '0.' are values are special:
+    Following WMA, values in Machine Real representation starting with '0.' are special:
     >> Precision[0.]
      = MachinePrecision
 
