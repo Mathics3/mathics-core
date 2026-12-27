@@ -11,7 +11,7 @@ Representation of Numbers
 Integers and Real numbers with any number of digits, automatically tagging \
 numerical precision when appropriate.
 
-Precision is not "guarded" through the evaluation process. Only integer \
+Precision is not "guarded" during evaluation. Only integer \
 precision is supported.
 
 However, things like 'N[Pi, 100]' should work as expected.
@@ -44,6 +44,7 @@ from mathics.core.number import (
     FP_MANTISA_BINARY_DIGITS,
     MACHINE_EPSILON,
     get_float_inf,
+    get_int_value,
     is_numeric,
 )
 from mathics.core.symbols import (
@@ -94,7 +95,7 @@ class Accuracy(Builtin):
     </dl>
 
     <i>Notice that the result could be slightly different from the result obtained \
-    in WMA, due to differences in the internal representation of the real numbers.</i>
+    in WMA because of differences in the internal representation of real numbers.</i>
 
     'Accuracy' of a real number is estimated from its value and its precision:
 
@@ -116,7 +117,7 @@ class Accuracy(Builtin):
     >> Accuracy[z] == -Log[10, Sqrt[10^(-2 Accuracy[Re[z]]) + 10^(-2 Accuracy[Im[z]])]]
      = True
 
-    Accuracy of expressions is given by the minimum accuracy of its elements:
+    Accuracy of expressions is given by the minimum accuracy of their elements:
     >> Accuracy[F[1, Pi, A]]
      = Infinity
 
@@ -293,25 +294,24 @@ class IntegerLength(Builtin):
     def eval(self, n, b, evaluation):
         """IntegerLength[n_, b_]"""
 
-        n, b = n.int_value, b.int_value
-        if n is None or b is None:
+        if (py_n := get_int_value(n)) is None or (py_b := get_int_value(b)) is None:
             evaluation.message("IntegerLength", "int")
             return
-        if b <= 1:
+        if py_b <= 1:
             evaluation.message("IntegerLength", "base", b)
             return
 
-        if n == 0:
+        if py_n == 0:
             # special case
             return Integer0
 
-        n = abs(n)
+        py_n = abs(py_n)
 
         # O(log(digits))
 
         # find bounds
         j = 1
-        while b**j <= n:
+        while py_b**j <= py_n:
             j *= 2
         i = j // 2
 
@@ -319,7 +319,7 @@ class IntegerLength(Builtin):
         while i + 1 < j:
             # assert b ** i <= n <= b ** j
             k = (i + j) // 2
-            if b**k <= n:
+            if py_b**k <= py_n:
                 i = k
             else:
                 j = k
@@ -411,7 +411,7 @@ class RealDigits(Builtin):
     >> RealDigits[123.45, 10, 18]
      = {{1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Indeterminate, Indeterminate}, 3}
 
-    Return 25 digits of in base 10:
+    Return 25 digits in base 10:
     >> RealDigits[Pi, 10, 25]
      = {{3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6, 2, 6, 4, 3}, 1}
 
@@ -443,7 +443,7 @@ class RealDigits(Builtin):
         if py_b < 2:
             evaluation.message("RealDigits", "rbase", b)
             return None
-        if check_finite_decimal(n.denominator().int_value) and not py_b % 2:
+        if check_finite_decimal(get_int_value(n.denominator())) and not py_b % 2:
             return self.eval_with_base(n, b, evaluation)
         numerator, denominator = py_n.as_numer_denom()
         digits, period, exponent = rational_digits(
@@ -462,7 +462,7 @@ class RealDigits(Builtin):
     def eval(self, n, evaluation):
         "%(name)s[n_]"
 
-        # Handling the testcases that throw the error message and return the
+        # Handling the test cases that throw the error message and return the
         # output that doesn't include `base` argument
         if isinstance(n, Symbol) and n.name.startswith("System`"):
             evaluation.message("RealDigits", "ndig", n)
@@ -482,8 +482,7 @@ class RealDigits(Builtin):
         rational_no = (
             True if isinstance(n, Rational) else False
         )  # it is used for checking whether the input n is a rational or not
-        py_b = b.int_value
-        if not py_b > 1:
+        if (py_b := get_int_value(b)) is None or py_b <= 1:
             evaluation.message("RealDigits", "rbase", py_b)
             return
 
@@ -598,13 +597,11 @@ class RealDigits(Builtin):
         if pos is not None:
             elements.append(from_python(pos))
         expr = Expression(SymbolRealDigits, n, b, length, *elements)
-        if not (isinstance(length, Integer) and length.int_value >= 0):
+        if not (isinstance(length, Integer) and (int_length := length.int_value) >= 0):
             evaluation.message("RealDigits", "intnm", Integer3, expr)
             return
 
-        return self.eval_with_base(
-            n, b, evaluation, nr_elements=length.int_value, pos=pos
-        )
+        return self.eval_with_base(n, b, evaluation, nr_elements=int_length, pos=pos)
 
     def eval_with_base_length_and_precision(self, n, b, length, p, evaluation):
         """%(name)s[n_?NumericQ, b_Integer, length_, p_]"""
@@ -624,7 +621,7 @@ class MaxPrecision(Predefined):
     <dl>
       <dt>'\$MaxPrecision'
       <dd>represents the maximum number of digits of precision permitted \
-          in abitrary-precision numbers.
+          in arbitrary-precision numbers.
     </dl>
 
     >> $MaxPrecision
@@ -782,7 +779,7 @@ class MinPrecision(Builtin):
     <dl>
       <dt>'\$MinPrecision'
       <dd>represents the minimum number of digits of precision permitted in \
-          abitrary-precision numbers.
+          arbitrary-precision numbers.
     </dl>
 
     >> $MinPrecision
@@ -822,7 +819,7 @@ class Precision(Builtin):
       <dd>examines the number of significant digits of $expr$.
     </dl>
 
-    <i>Note that the result could be slightly different than the obtained \
+    <i>Note that the result could be slightly different than the one obtained \
     in WMA, due to differences in the internal representation of the real numbers.</i>
 
     The precision of an exact number, e.g., an Integer, is 'Infinity':
@@ -859,7 +856,7 @@ class Precision(Builtin):
     >> (Accuracy[z] == Precision[z] + Log[z])/.z-> 37.`
      = True
 
-    Following WMA, values in Machine Real representation starting with '0.' are values are special:
+    Following WMA, values in Machine Real representation starting with '0.' are special:
     >> Precision[0.]
      = MachinePrecision
 

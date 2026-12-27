@@ -1352,7 +1352,7 @@ def find_value_role_symbol_name(
         evaluation.message(lhs_name, "value_role", Symbol(lhs_name), Symbol(value_role))
         raise AssignmentException(lhs, None)
     if is_protected(value_role, evaluation.definitions):
-        evaluation.message(lhs, "wrsym", Symbol(value_role))
+        evaluation.message(lhs_name, "wrsym", Symbol(value_role))
         raise AssignmentException(lhs, None)
     return value_role
 

@@ -34,7 +34,6 @@ from mathics.core.systemsymbols import (
     SymbolList,
     SymbolMakeBoxes,
     SymbolOutputForm,
-    SymbolSubscriptBox,
 )
 from mathics.format.box import to_boxes
 
@@ -301,9 +300,9 @@ def eval_baseform(
     if f is SymbolOutputForm:
         return to_boxes(String(f"{val}_{base}"), evaluation)
 
-    return to_boxes(
-        Expression(SymbolSubscriptBox, String(val), String(base)), evaluation
-    )
+    from mathics.builtin.box.layout import SubscriptBox
+
+    return SubscriptBox(String(val), String(base))
 
 
 def get_baseform_elements(

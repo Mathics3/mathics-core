@@ -1,5 +1,7 @@
-# -*- coding: utf-8 -*-
 # cython: language_level=3
+"""
+Numeric functions for atoms.
+"""
 
 import string
 from math import ceil, log
@@ -62,10 +64,9 @@ def get_float_inf(value, evaluation) -> Optional[float]:
     if evaluated_value.has_form(SymbolDirectedInfinity, 1):
         if evaluated_value.elements[0].int_value == 1:
             return float("inf")
-        elif evaluated_value.elements[0].int_value == -1:
+        if evaluated_value.elements[0].int_value == -1:
             return float("-inf")
-        else:
-            return None
+        return None
     return evaluated_value.round_to_float(evaluation)
 
 
@@ -103,10 +104,9 @@ def convert_base(x, base, precision=10) -> str:
         real_part = convert(sympy.Add(x, -int(x)), base, fexps)
 
         return f"{''.join(int_part)}.{''.join(real_part)}"
-    elif isinstance(x, int):
+    if isinstance(x, int):
         return "".join(int_part)
-    else:
-        raise TypeError(x)
+    raise TypeError(x)
 
 
 def convert_int_to_digit_list(x, base) -> list[int]:
@@ -132,13 +132,13 @@ def convert_int_to_digit_list(x, base) -> list[int]:
     return convert(x, base, iexps)
 
 
-def dps(prec) -> int:
-    return max(1, int(round(int(prec) / LOG2_10 - 1)))
+def dps(precision) -> int:
+    return max(1, int(round(int(precision) / LOG2_10 - 1)))
 
 
 def get_closest_precision(
     value: BaseElement, evaluation, show_messages: bool = True
-) -> Optional[int]:
+) -> int | None:
     """
     Returns the integer precision in the interval [``$MinPrecision``, ``$MaxPrecision``] closest
     to ``value``.
@@ -151,8 +151,8 @@ def get_closest_precision(
     """
     if value is SymbolMachinePrecision:
         return None
-    elif hasattr(value, "round_to_float"):
-        from mathics.core.atoms import MachineReal
+    if hasattr(value, "round_to_float"):
+        from mathics.core.atoms.numerics import MachineReal
 
         dmin = get_float_inf(SymbolMinPrecision, evaluation)
         dmax = get_float_inf(SymbolMaxPrecision, evaluation)
@@ -198,16 +198,15 @@ def get_numeric_type(value) -> Optional[str]:
     """
     if isinstance(value, sympy.Integer):
         return "z"
-    elif isinstance(value, sympy.Rational):
+    if isinstance(value, sympy.Rational):
         return "q"
-    elif isinstance(value, sympy.Float) or isinstance(value, mpmath.mpf):
+    if isinstance(value, (sympy.Float, mpmath.mpf)):
         return "f"
-    elif (
+    if (
         isinstance(value, sympy.Expr) and value.is_number and not value.is_real
     ) or isinstance(value, mpmath.mpc):
         return "c"
-    else:
-        return None
+    return None
 
 
 def get_precision(element) -> Optional[int]:
@@ -220,7 +219,7 @@ def get_precision(element) -> Optional[int]:
     return element.precision if hasattr(element, "precision") else None
 
 
-def is_inexact(expr: BaseElement) -> bool:
+def is_inexact(element: BaseElement) -> bool:
     """Return True if expr is has an exact numeric value or False if not.
 
     For objects like strings where exactness and inexactness make
@@ -228,22 +227,26 @@ def is_inexact(expr: BaseElement) -> bool:
     """
     # FIXME: this is really screwy! We are reporting inexactness on objects
     # where exactness and inexactness make no sense.
-    return get_precision(expr) is not None
+    return get_precision(element) is not None
 
 
-def is_machine_precision(expr: BaseElement) -> Optional[bool]:
-    """Returns True if `expr` is numeric type that is approximate, False if not,
-    and None if expr is not a number.
+def is_machine_precision(element: BaseElement) -> Optional[bool]:
+    """Returns True if `element` is numeric type that is approximate, False if not,
+    and None if element is not a number.
     """
-    return expr.is_machine_precision if hasattr(expr, "is_machine_precision") else None
+    return (
+        element.is_machine_precision
+        if hasattr(element, "is_machine_precision")
+        else None
+    )
 
 
-def is_numeric(expr: BaseElement, evaluation=None) -> Optional[bool]:
-    """Returns True if `expr` is numeric type, False if not,
-    and None if expr is not a number.
+def is_numeric(element: BaseElement, evaluation=None) -> Optional[bool]:
+    """Returns True if `element` is numeric type, False if not,
+    and None if element is not a number.
     """
     # used by NumericQ and expression ordering
-    return expr.is_numeric(evaluation) if hasattr(expr, "is_numeric") else None
+    return element.is_numeric(evaluation) if hasattr(element, "is_numeric") else None
 
 
 def is_zero(element: BaseElement) -> Optional[bool]:
@@ -280,12 +283,12 @@ MIN_STORED_BITS: Final[int] = 64
 EXTENDED_DIGITS: Final[int] = 22
 
 
-def prec(dps) -> int:
-    return max(1, int(round((int(dps) + 1) * LOG2_10)))
-
-
 def pickle_mp(value):
     return (get_numeric_type(value), str(value))
+
+
+def prec(working_precision) -> int:
+    return max(1, int(round((int(working_precision) + 1) * LOG2_10)))
 
 
 def sameQ(v1, v2) -> bool:
@@ -294,12 +297,11 @@ def sameQ(v1, v2) -> bool:
 
 
 def unpickle_mp(value):
-    type, value = value
-    if type == "z":
+    _type, value = value
+    if _type == "z":
         return sympy.Integer(value)
-    elif type == "q":
+    if _type == "q":
         return sympy.Rational(value)
-    elif type == "f":
+    if _type == "f":
         return sympy.Float(value)
-    else:
-        return value
+    return value
