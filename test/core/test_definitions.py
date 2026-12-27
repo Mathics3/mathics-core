@@ -206,8 +206,37 @@ def test_stored_values_lookup(str_expr, str_expected, fail_msg):
         (
             "ClearAll[insF]; insF[x_] := 1 /; x > 0; insF[x_] := 2; insF[x_] := 3 /; x > 0; "
             "Length[DownValues[insF]]",
-            "3",
-            "Conditional rules are never replaced",
+            "2",
+            "A conditional rule replaces the earlier one with the same condition",
+        ),
+        (
+            "ClearAll[insF]; insF[x_] := 1 /; x > 0; insF[y_] := 2 /; y > 0; "
+            "{Length[DownValues[insF]], insF[1]}",
+            "{1, 2}",
+            "The names of the pattern variables do not matter",
+        ),
+        (
+            "ClearAll[insF]; insF[x_] := 1; insF[y_] := 2; {Length[DownValues[insF]], insF[1]}",
+            "{1, 2}",
+            "The names of the pattern variables do not matter, without condition",
+        ),
+        (
+            "ClearAll[insF]; insF[x_] := 1 /; x > 0; insF[x_] := 2 /; x < 0; "
+            "Length[DownValues[insF]]",
+            "2",
+            "Rules with different conditions are different rules",
+        ),
+        (
+            "ClearAll[insF]; insF[x_, y_] := 1 /; x > y; insF[x_, y_] := 2 /; y > x; "
+            "Length[DownValues[insF]]",
+            "2",
+            "The same names in another place are not the same condition",
+        ),
+        (
+            "ClearAll[insF]; insF[x_] := With[{a = x}, 1 /; a > 0]; "
+            "insF[x_] := With[{a = x}, 2 /; a > 0]; Length[DownValues[insF]]",
+            "1",
+            "The condition inside a With counts, as in WMA",
         ),
         (
             "ClearAll[insF]; insF[1] = a; SetAttributes[insF, Flat]; insF[1] = b; "
