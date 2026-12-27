@@ -10,7 +10,7 @@ or <url>:StandardForm:
 which are intended to work over all kinds of data.
 """
 
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from mathics.builtin.box.layout import RowBox, StyleBox, SuperscriptBox
 from mathics.builtin.forms.base import FormBaseClass
@@ -164,7 +164,7 @@ class _NumberForm(Builtin):
 
         return result
 
-    def check_DigitBlock(self, value, evaluation: Evaluation) -> Optional[list[int]]:
+    def check_DigitBlock(self, value, evaluation: Evaluation) -> list[int] | None:
         """
         Check and convert to Python the DigitBlock option value.
 
@@ -177,23 +177,21 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[list[int]]
             If the specification is valid, a list with
             two elements specifying the size of the blocks
             at the left and right of the decimal separator. `None` otherwise.
 
         """
-        py_value = get_int_value(value)
         if value.sameQ(SymbolInfinity):
             return [0, 0]
-        if py_value is not None and py_value > 0:
+        if (py_value := get_int_value(value)) is not None and py_value > 0:
             return [py_value, py_value]
         if value.has_form(SymbolList, 2):
             nleft, nright = value.elements
-            py_left, py_right = nleft.int_value, nright.int_value
+            py_right = nright.int_value
             if nleft.sameQ(SymbolInfinity):
                 nleft = 0
-            elif py_left is not None and py_left > 0:
+            elif (py_left := get_int_value(nleft)) is not None and py_left > 0:
                 nleft = py_left
             else:
                 nleft = None
@@ -268,7 +266,7 @@ class _NumberForm(Builtin):
 
     def check_NumberMultiplier(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         Character used when two numbers are multiplied. Used in Scientific
         notation.
@@ -282,8 +280,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[str]
-            If the value is valid, the value of the option. `None` otherwise.
+           If the value is valid, the value of the option. `None` otherwise.
 
         """
         result = value.get_string_value()
@@ -293,7 +290,7 @@ class _NumberForm(Builtin):
 
     def check_NumberPoint(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         The decimal separator
 
@@ -306,8 +303,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[str]
-            If the value is valid, the value of the option. `None` otherwise.
+           If the value is valid, the value of the option. `None` otherwise.
 
         """
         result = value.get_string_value()
@@ -317,7 +313,7 @@ class _NumberForm(Builtin):
 
     def check_ExponentStep(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[int]:
+    ) -> int | None:
         """
         The round step for exponents in Scientific notation. This number
         decides for example if format 10000 as "10x10^3" or "1x10^4"
@@ -331,8 +327,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[int]
-            If the value is valid, the value of the option. `None` otherwise.
+           If the value is valid, the value of the option. `None` otherwise.
 
         """
         result = value.int_value
@@ -343,7 +338,7 @@ class _NumberForm(Builtin):
 
     def check_SignPadding(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[bool]:
+    ) -> bool | None:
         """
         True if the left padding is used between the sign of the number of
         its magnitude. False otherwise.
@@ -357,7 +352,6 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[bool]
             If the value is valid, the value of the option. `None` otherwise.
 
         """
@@ -368,9 +362,7 @@ class _NumberForm(Builtin):
         evaluation.message(self.get_name(), "opttf", value)
         return None
 
-    def _check_List2str(
-        self, value, msg, evaluation: Evaluation
-    ) -> Optional[list[str]]:
+    def _check_List2str(self, value, msg, evaluation: Evaluation) -> list[str] | None:
         if value.has_form(SymbolList, 2):
             result = [element.get_string_value() for element in value.elements]
             if None not in result:
@@ -380,7 +372,7 @@ class _NumberForm(Builtin):
 
     def check_NumberSigns(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[list[str]]:
+    ) -> list[str] | None:
         """
 
         Parameters
@@ -392,7 +384,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[bool]
+        bool | None
             If the value is valid, the value of the option. `None` otherwise.
 
         """
@@ -401,7 +393,7 @@ class _NumberForm(Builtin):
 
     def check_NumberPadding(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[list[str]]:
+    ) -> list[str] | None:
         """
 
         Parameters
@@ -413,7 +405,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[bool]
+        bool | None
             If the value is valid, the value of the option. `None` otherwise.
 
         """
@@ -422,7 +414,7 @@ class _NumberForm(Builtin):
 
     def check_NumberSeparator(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[list[str]]:
+    ) -> list[str] | None:
         """
 
         Parameters
@@ -434,7 +426,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[bool]
+        bool | None
             If the value is valid, the value of the option. `None` otherwise.
 
         """

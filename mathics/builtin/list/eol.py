@@ -44,6 +44,7 @@ from mathics.core.exceptions import (
 from mathics.core.expression import Expression
 from mathics.core.expression_predefined import MATHICS3_INFINITY
 from mathics.core.list import ListExpression
+from mathics.core.number import get_int_value
 from mathics.core.rules import RewriteRule, is_rule
 from mathics.core.symbols import Atom, Symbol, SymbolNull, SymbolTrue
 from mathics.core.systemsymbols import (
@@ -1550,8 +1551,7 @@ class ReplacePart(Builtin):
             else:
                 position = [position]
             for index, pos in enumerate(position):
-                value = pos.int_value
-                if value is None:
+                if (value := get_int_value(pos)) is None:
                     position = None
                     break
                 else:

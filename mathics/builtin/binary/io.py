@@ -24,17 +24,16 @@ from mathics.core.expression_predefined import (
     Expression,
 )
 from mathics.core.list import ListExpression
+from mathics.core.number import get_int_value
 from mathics.core.streams import Stream, stream_manager
-from mathics.core.symbols import Symbol
 from mathics.core.systemsymbols import (
+    SymbolBinaryWrite,
     SymbolDirectedInfinity,
     SymbolIndeterminate,
     SymbolList,
 )
 from mathics.eval.binary.io import eval_BinaryReadList
 from mathics.eval.nevaluator import eval_N
-
-SymbolBinaryWrite = Symbol("BinaryWrite")
 
 
 class _BinaryFormat:
@@ -46,10 +45,9 @@ class _BinaryFormat:
     def _IEEE_real(real):
         if math.isnan(real):
             return SymbolIndeterminate
-        elif math.isinf(real):
+        if math.isinf(real):
             return MATHICS3_NEG_INFINITY if real < 0 else MATHICS3_INFINITY
-        else:
-            return Real(real)
+        return Real(real)
 
     @staticmethod
     def _IEEE_cmplx(real, imag):
@@ -173,11 +171,10 @@ class _BinaryFormat:
 
         if expbits == 0x0000 and fracbits == 0:
             return Real(sympy.Float(0, 4965))
-        elif expbits == 0x7FFF:
+        if expbits == 0x7FFF:
             if fracbits == 0:
                 return MATHICS3_NEG_INFINITY if signbit else MATHICS3_INFINITY
-            else:
-                return SymbolIndeterminate
+            return SymbolIndeterminate
 
         with mpmath.workprec(112):
             core = mpmath.fdiv(fracbits, 2**112)
@@ -616,7 +613,11 @@ class BinaryWrite(Builtin):
             expr = Expression(SymbolBinaryWrite, channel, b, kind)
 
         # Check channel
-        stream = stream_manager.lookup_stream(n.int_value)
+        if (py_n := get_int_value(n)) is None:
+            evaluation.message("General", "openx", name)
+            return expr
+
+        stream = stream_manager.lookup_stream(py_n)
 
         if stream is None or stream.io.closed:
             evaluation.message("General", "openx", name)
@@ -715,13 +716,13 @@ class BinaryWrite(Builtin):
 
             if x_py is None:
                 evaluation.message(SymbolBinaryWrite, "nocoerce", b)
-                return
+                return None
 
             try:
                 self.writers[t](stream.io, x_py)
             except struct.error:
                 evaluation.message(SymbolBinaryWrite, "nocoerce", b)
-                return
+                return None
             i += 1
 
         try:

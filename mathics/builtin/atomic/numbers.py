@@ -44,6 +44,7 @@ from mathics.core.number import (
     FP_MANTISA_BINARY_DIGITS,
     MACHINE_EPSILON,
     get_float_inf,
+    get_int_value,
     is_numeric,
 )
 from mathics.core.symbols import (
@@ -293,25 +294,24 @@ class IntegerLength(Builtin):
     def eval(self, n, b, evaluation):
         """IntegerLength[n_, b_]"""
 
-        n, b = n.int_value, b.int_value
-        if n is None or b is None:
+        if (py_n := get_int_value(n)) is None or (py_b := get_int_value(b)) is None:
             evaluation.message("IntegerLength", "int")
             return
-        if b <= 1:
+        if py_b <= 1:
             evaluation.message("IntegerLength", "base", b)
             return
 
-        if n == 0:
+        if py_n == 0:
             # special case
             return Integer0
 
-        n = abs(n)
+        py_n = abs(py_n)
 
         # O(log(digits))
 
         # find bounds
         j = 1
-        while b**j <= n:
+        while py_b**j <= py_n:
             j *= 2
         i = j // 2
 
@@ -319,7 +319,7 @@ class IntegerLength(Builtin):
         while i + 1 < j:
             # assert b ** i <= n <= b ** j
             k = (i + j) // 2
-            if b**k <= n:
+            if py_b**k <= py_n:
                 i = k
             else:
                 j = k
@@ -443,7 +443,7 @@ class RealDigits(Builtin):
         if py_b < 2:
             evaluation.message("RealDigits", "rbase", b)
             return None
-        if check_finite_decimal(n.denominator().int_value) and not py_b % 2:
+        if check_finite_decimal(get_int_value(n.denominator())) and not py_b % 2:
             return self.eval_with_base(n, b, evaluation)
         numerator, denominator = py_n.as_numer_denom()
         digits, period, exponent = rational_digits(
@@ -482,8 +482,7 @@ class RealDigits(Builtin):
         rational_no = (
             True if isinstance(n, Rational) else False
         )  # it is used for checking whether the input n is a rational or not
-        py_b = b.int_value
-        if not py_b > 1:
+        if (py_b := get_int_value(b)) is None or py_b <= 1:
             evaluation.message("RealDigits", "rbase", py_b)
             return
 
@@ -598,13 +597,11 @@ class RealDigits(Builtin):
         if pos is not None:
             elements.append(from_python(pos))
         expr = Expression(SymbolRealDigits, n, b, length, *elements)
-        if not (isinstance(length, Integer) and length.int_value >= 0):
+        if not (isinstance(length, Integer) and (int_length := length.int_value) >= 0):
             evaluation.message("RealDigits", "intnm", Integer3, expr)
             return
 
-        return self.eval_with_base(
-            n, b, evaluation, nr_elements=length.int_value, pos=pos
-        )
+        return self.eval_with_base(n, b, evaluation, nr_elements=int_length, pos=pos)
 
     def eval_with_base_length_and_precision(self, n, b, length, p, evaluation):
         """%(name)s[n_?NumericQ, b_Integer, length_, p_]"""
