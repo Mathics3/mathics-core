@@ -28,6 +28,23 @@ from .base import (
 from .common import match_expression_with_one_identity
 
 
+def _is_association(expression) -> bool:
+    """
+    True if `expression` is an Association. mathics.core.atoms.associations
+    can not be imported at the top of this module (circular import), so
+    it is imported when first needed.
+    """
+    global _Association
+    if _Association is None:
+        from mathics.core.atoms.associations import Association
+
+        _Association = Association
+    return isinstance(expression, _Association)
+
+
+_Association: type | None = None
+
+
 def basic_match_orderless_expression(
     self: ExpressionPattern, expression: Expression, parms: dict
 ):
@@ -382,8 +399,6 @@ class OrderlessExpressionPattern(ExpressionPattern):
 
     def match(self, expression: BaseElement, pattern_context: dict):
         """Try to match the pattern against an Expression"""
-        from mathics.core.atoms.associations import Association
-
         evaluation = pattern_context["evaluation"]
         yield_func = pattern_context["yield_func"]
         vars_dict = pattern_context["vars_dict"]
@@ -414,12 +429,13 @@ class OrderlessExpressionPattern(ExpressionPattern):
             pattern_context["element_index"] = None
             pattern_context["element_count"] = None
 
-            if isinstance(expression, Association):
+            if not isinstance(expression, Expression) and _is_association(expression):
                 # FIXME: Provide something like this?
                 # try:
                 #     basic_match_association(self, expression, parms)
                 # except (StopGenerator_ExpressionPattern_match, TimeoutInterrupt):
                 #     return
+                assert isinstance(expression, ExpressionPattern)
                 expression = expression.expr
 
             if isinstance(expression, Expression):

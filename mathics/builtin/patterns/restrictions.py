@@ -78,6 +78,9 @@ class Condition(InfixOperator, PatternObject):
     def determine_value_role(self, target_symbol: Symbol) -> OptionalType[str]:
         return self.pattern.determine_value_role(target_symbol)
 
+    def may_match(self, expression) -> bool:
+        return self.pattern.may_match(expression)
+
     def match(self, expression: Expression, pattern_context: dict):
         """Match with Condition pattern"""
         # for new_vars_dict, rest in self.pattern.match(expression, vars_dict,
