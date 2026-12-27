@@ -367,7 +367,7 @@ class BinaryRead(Builtin):
       <dd>reads one byte from the stream as an integer from 0 to 255.
 
       <dt>'BinaryRead'[$stream$, $type$]
-      <dd>reads one object of specified type from the stream.
+      <dd>reads one object of the specified type from the stream.
 
       <dt>'BinaryRead'[$stream$, {$type_1$, $type_2$, ...}]
       <dd>reads a sequence of objects of specified types.
@@ -473,11 +473,11 @@ class BinaryReadList(BinaryRead):
       <dd>reads all remaining bytes from the stream or file as an integer from 0 to 255.
 
       <dt>'BinaryReadList'[$stream$, $type$]
-      <dd>reads objects of the specified type file a stream or file until the end of the file. \
+      <dd>reads objects of the specified type from a stream or file until the end of the file. \
       The list of objects is returned.
 
       <dt>'BinaryReadList'[$stream$, {$type_1$, $type_2$, ...}]
-      <dd>reads a sequence of types, until the end of the file.
+      <dd>reads a sequence of types until the end of the file.
     </dl>
 
     >> strm = OpenWrite[BinaryFormat -> True]
@@ -526,7 +526,7 @@ class BinaryWrite(Builtin):
       <dd>writes a single byte given as an integer from 0 to 255.
 
       <dt>'BinaryWrite'[$channel$, {b1, b2, ...}]
-      <dd>writes a sequence of byte.
+      <dd>writes a sequence of bytes.
 
       <dt>'BinaryWrite'[$channel$, "string"]
       <dd>writes the raw characters in a string.
