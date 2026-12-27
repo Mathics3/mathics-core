@@ -5,7 +5,6 @@ Number theoretic functions
 """
 import mpmath
 import sympy
-from packaging.version import Version
 from sympy.utilities.iterables import ordered_partitions
 
 from mathics.core.atoms import Integer, Integer0, Integer10, Rational, Real
@@ -319,7 +318,7 @@ class FactorInteger(Builtin):
                 *(to_mathics_list(factor, exp) for factor, exp in factors)
             )
 
-        elif isinstance(n, Rational):
+        if isinstance(n, Rational):
             factors, factors_denom = list(
                 map(sympy.factorint, n.value.as_numer_denom())
             )
@@ -329,8 +328,8 @@ class FactorInteger(Builtin):
             return ListExpression(
                 *(to_mathics_list(factor, exp) for factor, exp in factors)
             )
-        else:
-            evaluation.message("FactorInteger", "exact", n)
+        evaluation.message("FactorInteger", "exact", n)
+        return None
 
 
 def _integer_part(n, expr, evaluation: Evaluation):
@@ -338,17 +337,14 @@ def _integer_part(n, expr, evaluation: Evaluation):
     if n_sympy.is_constant():
         if n_sympy >= 0:
             return Expression(SymbolFloor, n).evaluate(evaluation)
-        else:
-            return Expression(SymbolCeiling, n).evaluate(evaluation)
-    else:
-        return expr
+        return Expression(SymbolCeiling, n).evaluate(evaluation)
+    return expr
 
 
 def _fractional_part(n, expr, evaluation: Evaluation):
     if n.to_sympy().is_constant():
         return n - _integer_part(n, expr, evaluation)
-    else:
-        return expr
+    return expr
 
 
 class FractionalPart(SympyFunction):
@@ -389,6 +385,7 @@ class FractionalPart(SympyFunction):
         if len(expr.elements) > 0:
             x_sympy = expr.elements[0].to_sympy(**kwargs)
             return sympy.sign(x_sympy) * sympy.frac(abs(x_sympy))
+        return None
 
 
 class FromContinuedFraction(SympyFunction):
@@ -774,16 +771,15 @@ class NextPrime(Builtin):
     def eval(self, n, k: Integer, evaluation: Evaluation):
         "NextPrime[n_?NumberQ, k_Integer]"
 
-        def to_int_value(x):
+        def to_int_value(x) -> Integer | None:
             if isinstance(x, Integer):
                 return x.value
             x = eval_N(x, evaluation)
             if isinstance(x, Integer):
                 return x.value
-            elif isinstance(x, Real):
+            if isinstance(x, Real):
                 return round(x.value)
-            else:
-                return None
+            return None
 
         py_k = to_int_value(k)
         if py_k is None:
@@ -825,9 +821,7 @@ class PartitionsP(SympyFunction):
     summary_text = "number of unrestricted partitions"
     # The name of this function changed in Sympy version 1.13.0.
     # This supports backward compatibility.
-    sympy_name = (
-        "npartitions" if Version(sympy.__version__) < Version("1.13.0") else "partition"
-    )
+    sympy_name = "partition"
 
     def eval(self, n, evaluation: Evaluation):
         """PartitionsP[n_Integer]"""
@@ -944,11 +938,12 @@ class PrimePi(SympyFunction):
 
     # TODO: Traditional Form
 
-    def eval(self, n, evaluation: Evaluation):
+    def eval(self, n, evaluation: Evaluation) -> Integer | None:
         "PrimePi[n_?NumericQ]"
         result = eval_N(n, evaluation)
         if result is not None:
             return Integer(sympy.primepi(result.to_python()))
+        return None
 
 
 class PrimePowerQ(Builtin):
@@ -979,23 +974,20 @@ class PrimePowerQ(Builtin):
     }
     summary_text = "test if a number is a power of a prime number"
 
-    # TODO: GaussianIntegers option
     """
     ##> PrimePowerQ[5, GaussianIntegers -> True]
      = False
     """
 
-    # TODO: Complex args
-    """
-    ##> PrimePowerQ[{3 + I, 3 - 2 I, 3 + 4 I, 9 + 7 I}]
-     = {False, True, True, False}
-    """
-
-    # TODO: Gaussian rationals
-    """
-    ##> PrimePowerQ[2/125 - 11 I/125]
-     = True
-    """
+    # TODO:
+    # GaussianIntegers option
+    # """
+    # Complex args
+    # > PrimePowerQ[{3 + I, 3 - 2 I, 3 + 4 I, 9 + 7 I}]
+    #  = {False, True, True, False}
+    # Gaussian rationals
+    # > PrimePowerQ[2/125 - 11 I/125]
+    # """
 
     def eval(self, n, evaluation: Evaluation):
         "PrimePowerQ[n_]"
@@ -1069,7 +1061,7 @@ class RandomPrime(Builtin):
 
         if not isinstance(n, Integer):
             evaluation.message("RandomPrime", "posdim", n)
-            return
+            return None
         py_n = n.to_python()
 
         py_int = interval.to_python()

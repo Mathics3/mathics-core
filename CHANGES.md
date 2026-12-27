@@ -21,6 +21,7 @@ Improve Monomial ordering.
 ### Bugs Fixed
 
 1.  [\#2003](https://github.com/Mathics3/mathics-core/issues/2003) `Riffle[{a}, x]` gives `{a}`: a non-list separator is inserted only between elements
+2.  [\#1049](https://github.com/Mathics3/mathics-core/issues/1049) `BaseForm` displays the base as a subscript in `StandardForm` and `TraditionalForm`.
 
 ## 10.0.1
 

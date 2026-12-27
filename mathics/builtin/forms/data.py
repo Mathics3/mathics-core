@@ -51,6 +51,9 @@ class BaseForm(FormBaseClass):
       <dd>prints numbers in $expr$ in base $n$.
     </dl>
 
+    'StandardForm' and 'TraditionalForm' display the base as a subscript.
+    'OutputForm' separates the digits and the base with an underscore.
+
     A binary integer:
     >> BaseForm[33, 2]
      = 100001_2
