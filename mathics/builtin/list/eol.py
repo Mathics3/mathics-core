@@ -1550,7 +1550,7 @@ class ReplacePart(Builtin):
             else:
                 position = [position]
             for index, pos in enumerate(position):
-                value = pos.int_value
+                value = getattr(pos, "int_value", None)
                 if value is None:
                     position = None
                     break
