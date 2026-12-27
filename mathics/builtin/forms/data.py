@@ -144,7 +144,7 @@ class _NumberForm(Builtin):
 
     def check_and_convert_options(self, options: dict, evaluation: Evaluation):
         """
-        Checks options are valid and converts them to python.
+        Checks options are valid and converts them to Python.
         """
         result = {}
         default_options = evaluation.definitions.get_options(self.get_name())
@@ -159,7 +159,7 @@ class _NumberForm(Builtin):
             # If the value is None, try with the default value
             arg = default_options[context_option_name]
             value = method(arg, evaluation)
-            # If fails, handle None in situ.
+            # If it fails, handle None in situ.
             result[option_name] = value
 
         return result
@@ -240,7 +240,7 @@ class _NumberForm(Builtin):
         self, value: BaseElement, evaluation: Evaluation
     ) -> Callable[BaseElement, BaseElement]:
         """
-        Function that implement custumozed number formatting.
+        Function that implements customized number formatting.
 
         Parameters
         ----------
@@ -316,7 +316,7 @@ class _NumberForm(Builtin):
     ) -> int | None:
         """
         The round step for exponents in Scientific notation. This number
-        decides for example if format 10000 as "10x10^3" or "1x10^4"
+        decides, for example, whether to format 10000 as "10x10^3" or "1x10^4"
 
         Parameters
         ----------
@@ -452,8 +452,8 @@ class _NumberForm(Builtin):
         if isinstance(target, Atom):
             return None
 
-        # This part broadcast the format to the head and elements
-        # of the expression. In the future, this is going to happend
+        # This part broadcasts the format to the head and elements
+        # of the expression. In the future, this is going to happen
         # by passing parameters to a makeboxes evaluation function.
 
         if prec_parms is None:
@@ -533,13 +533,13 @@ class NumberForm(_NumberForm):
         man: BaseElement, base: BaseElement, exp: BaseElement, options: dict[str, Any]
     ) -> BaseElement:
         """
-        The default function used to format numbers from its mantisa, and
+        The default function used to format numbers from its mantissa and
         an exponential factor base^exp.
 
         Parameters
         ----------
         man : BaseElement
-            mantisa.
+            mantissa.
         base : BaseElement
             base used for scientific notation.
         exp : BaseElement
@@ -684,7 +684,7 @@ class StringForm(FormBaseClass):
     Elements are formatted according to the enclosing context:
     >> OutputForm[StringForm["Integral of f: ``", Integrate[F[x],x]]]
      = Integral of f: Integrate[F[x], x]
-    ## In documentation should appear the expression using Unicode:
+    ## In documentation, the expression should appear using Unicode:
     >> StandardForm[StringForm["Integral of f: ``", Integrate[F[x],x]]]
      = ...
 
