@@ -4,6 +4,7 @@ Head-Related Operations
 
 from mathics.core.builtin import Builtin
 from mathics.core.expression import Evaluation, Expression
+from mathics.core.number import get_int_value
 from mathics.core.symbols import Atom
 from mathics.core.systemsymbols import SymbolOperate
 
@@ -42,8 +43,7 @@ class Operate(Builtin):
     def eval(self, p, expr, n, evaluation: Evaluation):
         "Operate[p_, expr_, Optional[n_, 1]]"
 
-        head_depth = n.int_value
-        if head_depth is None or head_depth < 0:
+        if (head_depth := get_int_value(n)) is None or head_depth < 0:
             evaluation.message(
                 "Operate", "intnn", Expression(SymbolOperate, p, expr, n), 3
             )
