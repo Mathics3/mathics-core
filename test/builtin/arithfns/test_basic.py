@@ -549,3 +549,57 @@ def test_wrong_number_of_arguments():
         ),
     ]
     check_wrong_number_of_arguments(tests)
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected"),
+    [
+        ("ToString[HoldForm[Times[-1, b, fmtX]], OutputForm]", "-b fmtX"),
+        ("ToString[HoldForm[-b fmtX fmtY], OutputForm]", "-b fmtX fmtY"),
+        ("ToString[Hold[-b fmtX], OutputForm]", "Hold[-b fmtX]"),
+        ("ToString[HoldForm[Times[-1, b, fmtF[1]]], OutputForm]", "-b fmtF[1]"),
+        ("ToString[Unevaluated[-b fmtX], InputForm]", "-b*fmtX"),
+    ],
+)
+def test_format_minus_times_does_not_evaluate_elements(str_expr, str_expected):
+    """Formatting `-b fmtX` must not replace symbols having a value (or
+    evaluate function calls) inside held expressions, which used to
+    happen in the format rule for Minus[Infix[...]]; with a recursive
+    value it also produced an infinite recursion."""
+    check_evaluation(
+        "fmtX = 5; fmtY = {1, 2}; fmtF[n_] := n^2; " + str_expr,
+        f'"{str_expected}"',
+        to_string_expr=False,
+        to_string_expected=False,
+        expected_messages=None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected"),
+    [
+        (
+            "ToString[HoldForm[Star[fmtF[3], fmtG[fmtX]]], OutputForm]",
+            "fmtF[3] ⋆ fmtG[fmtX]",
+        ),
+        (
+            "ToString[HoldForm[DirectedEdge[fmtF[3], fmtX]], OutputForm]",
+            "fmtF[3] → fmtX",
+        ),
+        (
+            "ToString[HoldForm[UndirectedEdge[fmtF[3], fmtX]], OutputForm]",
+            "fmtF[3] ↔ fmtX",
+        ),
+        ("ToString[HoldForm[Star[a, fmtF[3], b]], OutputForm]", "a ⋆ fmtF[3] ⋆ b"),
+    ],
+)
+def test_format_no_meaning_infix_does_not_evaluate_elements(str_expr, str_expected):
+    """Infix operators without meaning must format their operands held. Otherwise
+    formatting Star[Int[...], fmtX] ends up evaluating the integral."""
+    check_evaluation(
+        "fmtX = 5; fmtF[n_] := n^2; " + str_expr,
+        f'"{str_expected}"',
+        to_string_expr=False,
+        to_string_expected=False,
+        expected_messages=None,
+    )
