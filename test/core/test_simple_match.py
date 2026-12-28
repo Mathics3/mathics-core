@@ -133,3 +133,25 @@ def test_simple_match(str_expr, str_expected, msg):
 )
 def test_sequence_blank_and_power_shortcuts(str_expr, str_expected, msg):
     check_evaluation(str_expr, str_expected, failure_message=msg)
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected", "msg"),
+    [
+        (
+            "ClearAll[sm, g]; SetAttributes[sm, Flat]; "
+            "sm[x__] := g[x] /; Length[{x}] == 2; sm[a, b, c]",
+            "g[g[a, b], c]",
+            "Flat: if the condition fails, the other matches are tried",
+        ),
+        (
+            "ClearAll[sm, g]; SetAttributes[sm, Orderless]; "
+            "sm[x__] := g[x] /; {x}[[1]] === b; sm[a, b]",
+            "sm[a, b]",
+            "Orderless: the other orders are not tried, as in WMA",
+        ),
+        ("ClearAll[sm, g]", "Null", "clean up"),
+    ],
+)
+def test_condition_fails_in_first_match(str_expr, str_expected, msg):
+    check_evaluation(str_expr, str_expected, failure_message=msg)
