@@ -155,6 +155,11 @@ def test_simple_match(str_expr, str_expected, msg):
             "Power of a sum",
         ),
         (
+            "{x^m, x^n, (a + b x)^m, (a + b x)^(-1), (a + b x)^(-2), (a b)^(-1), (a b)^m}",
+            "{x^m, x^n, (a + b x)^m, 1/(a + b x), 1/(a + b x)^2, 1/(a b), (a b)^m}",
+            "Power with a symbolic exponent or an integer exponent of a sum",
+        ),
+        (
             "{(x^2)^(1/2), (a b)^2, (-8)^(1/3), 2^(1/2) Sqrt[2]}",
             "{Sqrt[x^2], a^2 b^2, 2 (-1)^(1/3), 2}",
             "Power evaluates",
