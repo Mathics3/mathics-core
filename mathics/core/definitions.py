@@ -1459,22 +1459,13 @@ class OverlapGroups:
         return literal_key(core.expr)
 
     def _add(self, rule: BaseRule) -> None:
-        from mathics.core.pattern.specificity import (
-            SignatureIndex,
-            overlap_key,
-            repeats_variables,
-            signature,
-        )
+        from mathics.core.pattern.specificity import SignatureIndex, overlap_key
 
         identity = rule_identity(rule)
         if identity is not None:
             self.by_identity.setdefault(identity, []).append(rule)
         if self._is_literal(rule):
             self.literal.setdefault(self._literal_key(rule), []).append(rule)
-            return
-        # No rule can be more specific than one with a repeated variable, so
-        # it is never looked for when a new rule is compared.
-        if repeats_variables(rule.pattern):
             return
         key = overlap_key(rule.pattern)
         if key is None:
@@ -1486,7 +1477,7 @@ class OverlapGroups:
             index.add(rule, _argument_kinds(rule.pattern, key[1]))
 
     def _remove(self, rule: BaseRule) -> None:
-        from mathics.core.pattern.specificity import overlap_key, signature
+        from mathics.core.pattern.specificity import overlap_key
 
         identity = rule_identity(rule)
         if identity is not None:
@@ -1520,7 +1511,6 @@ class OverlapGroups:
             MORE_SPECIFIC,
             compatible,
             overlap_key,
-            repeats_variables,
             signature,
         )
 
@@ -1534,11 +1524,7 @@ class OverlapGroups:
             region_start, region_end = self.n_literals, len(values)
             key = overlap_key(pattern)
             if key is None:
-                candidates = [
-                    value
-                    for value in values[region_start:]
-                    if not repeats_variables(value.pattern)
-                ]
+                candidates = values[region_start:]
             else:
                 index = self.nonliteral.get(key)
                 found = (
@@ -1576,10 +1562,6 @@ class OverlapGroups:
         # literal, so only the rules in the same region matter.
         before = set()
         sig = signature(pattern)
-        # A pattern with a repeated variable is never more specific than
-        # another one, so there is nothing to look for.
-        if repeats_variables(pattern):
-            candidates = []
         for existing in candidates:
             if not compatible(sig, signature(existing.pattern)):
                 continue

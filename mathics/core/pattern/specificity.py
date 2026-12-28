@@ -40,7 +40,13 @@ What is decided:
   ``_h``, a literal of head ``h`` or an expression ``h[...]``. The same goes for ``f[u, v, x___]``, if
   its first arguments are at least as specific as ``u`` and ``v``.
 
-Patterns with a variable repeated (``f[x_, x_]``), other sequences, ``Optional``,
+* A pattern with a repeated variable, ``f[x_, x_]``, is more specific than
+  the same pattern with different variables, ``f[x_, y_]``: that two arguments
+  are the same is one more restriction. If the patterns are not the same, the
+  more specific one must also repeat its variables wherever the other does:
+  ``f[x_, x_]`` and ``f[x_, y_Integer]`` can not be compared.
+
+Other sequences, ``Optional``,
 ``Alternatives``, ``PatternTest``, ``Except``, ``Repeated``, Flat, OneIdentity
 and other patterns that are not recognized, are compared
 only for being the same expression.
@@ -444,7 +450,7 @@ def _has_repeated_variables(pattern) -> bool:
             walk(sub.pattern)
         elif _is_condition(sub):
             walk(sub.pattern)
-        elif isinstance(sub, ExpressionPattern):
+        elif isinstance(sub, ExpressionPattern) or _plain_expression(sub):
             walk(sub.head)
             for element in sub.elements:
                 walk(element)
@@ -470,6 +476,14 @@ def _has_repeated_variables(pattern) -> bool:
 # FIXME: remove this. Callers should be using Symbol, not str.
 def _head_name(head) -> str | None:
     return head.name if isinstance(head, Symbol) else None
+
+
+def _implies_repetitions(groups: list, others: list) -> bool:
+    """
+    True if the arguments that must be the same according to `others` must also
+    be the same according to `groups` (see ``_repeated_positions()``).
+    """
+    return all(any(other <= group for group in groups) for other in others)
 
 
 def _is_blank(pattern) -> bool:
@@ -556,6 +570,47 @@ def _plain_expression(pattern) -> bool:
     )
 
 
+def _repeated_positions(pattern) -> list | None:
+    """
+    For each variable that is repeated in `pattern`, the set of the positions
+    where it is; ``[{(0,), (1, 0)}]`` for ``f[x_, g[x_]]``. None if a repeated
+    variable is inside a pattern whose parts do not have a fixed position in
+    the expression, like ``Alternatives`` or ``Optional``.
+    """
+    positions: dict = {}
+    # Variables inside other kinds of patterns.
+    unknown: set = set()
+
+    def walk(sub, position: tuple | None) -> None:
+        if _is_named(sub):
+            if position is None:
+                unknown.add(sub.varname)
+            positions.setdefault(sub.varname, []).append(position)
+            walk(sub.pattern, position)
+        elif _is_condition(sub) or _is_pattern_test(sub):
+            walk(sub.pattern, position)
+        elif isinstance(sub, ExpressionPattern) or _plain_expression(sub):
+            for index, element in enumerate((sub.head, *sub.elements)):
+                walk(element, None if position is None else position + (index - 1,))
+        else:
+            inner = getattr(sub, "pattern", None)
+            if inner is not None:
+                walk(inner, None)
+                return
+            for attribute in ("alternatives", "elements"):
+                children = getattr(sub, attribute, None)
+                if children:
+                    for child in children:
+                        walk(child, None)
+                    return
+
+    walk(pattern, ())
+    repeated = {name: found for name, found in positions.items() if len(found) > 1}
+    if unknown & repeated.keys():
+        return None
+    return [frozenset(found) for found in repeated.values()]
+
+
 def _trailing_sequence(pattern) -> tuple | None:
     """
     If `pattern` is an expression pattern whose last argument is a ``__`` or
@@ -588,9 +643,26 @@ def compare_patterns(a, b, extra_tests_a: tuple = (), extra_tests_b: tuple = ())
     `extra_tests_a` and `extra_tests_b` are conditions that are imposed on `a`
     and `b` from outside the patterns (see ``rhs_tests()``).
     """
-    if repeats_variables(a) or repeats_variables(b):
-        return EQUAL if a.expr.sameQ(b.expr) else INCOMPARABLE
-    return _compare(a, b, extra_tests_a, extra_tests_b)
+    relation = _compare(a, b, extra_tests_a, extra_tests_b)
+    if relation is INCOMPARABLE or not (repeats_variables(a) or repeats_variables(b)):
+        return relation
+    if is_literal_pattern(a) or is_literal_pattern(b) or a.expr.sameQ(b.expr):
+        return relation
+
+    groups_a, groups_b = _repeated_positions(a), _repeated_positions(b)
+    if groups_a is None or groups_b is None:
+        return INCOMPARABLE
+    a_has_b = _implies_repetitions(groups_a, groups_b)
+    b_has_a = _implies_repetitions(groups_b, groups_a)
+    if relation is EQUAL:
+        if a_has_b and b_has_a:
+            return EQUAL
+        if a_has_b:
+            return MORE_SPECIFIC
+        return LESS_SPECIFIC if b_has_a else INCOMPARABLE
+    if relation is MORE_SPECIFIC:
+        return MORE_SPECIFIC if a_has_b else INCOMPARABLE
+    return LESS_SPECIFIC if b_has_a else INCOMPARABLE
 
 
 def compatible(a: tuple | None, b: tuple | None) -> bool:
