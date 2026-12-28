@@ -104,6 +104,8 @@ def eval_Plus(*items: BaseElement) -> BaseElement:
                     )
 
     for item in items_tuple:
+        if item is SymbolIndeterminate:
+            return item
         count = rest = None
         if item.has_form(SymbolTimes, None):
             for element in item.elements:
