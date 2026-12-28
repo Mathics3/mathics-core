@@ -145,6 +145,12 @@ def test_sequence_blank_and_power_shortcuts(str_expr, str_expected, msg):
             "Flat: if the condition fails, the other matches are tried",
         ),
         (
+            "ClearAll[sm, g]; SetAttributes[sm, Flat]; "
+            "sm[x__] := With[{n = Length[{x}]}, g[x] /; n == 2]; sm[a, b, c]",
+            "g[g[a, b], c]",
+            "Flat: the same with the condition inside With",
+        ),
+        (
             "ClearAll[sm, g]; SetAttributes[sm, Orderless]; "
             "sm[x__] := g[x] /; {x}[[1]] === b; sm[a, b]",
             "sm[a, b]",

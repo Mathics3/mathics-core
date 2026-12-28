@@ -10,7 +10,6 @@ import pickle
 import re
 from collections import defaultdict
 from collections.abc import Hashable, Iterable, Iterator, Sequence
-from itertools import chain, islice, pairwise
 from typing import Optional
 
 from mathics_scanner.tokeniser import full_names_pattern
@@ -26,6 +25,7 @@ from mathics.core.symbols import Atom, Symbol, SymbolList, strip_context
 from mathics.core.systemsymbols import (
     BLANK_PATTERN_HEADS,
     SymbolBlock,
+    SymbolCompoundExpression,
     SymbolCondition,
     SymbolDirectedInfinity,
     SymbolHoldPattern,
@@ -1190,23 +1190,29 @@ def rhs_conditions(replace: BaseElement) -> Iterator[BaseElement]:
     """
     The tests of the ``Condition``s that make a rule with right-hand side
     `replace` conditional: ``rhs /; test``, also when it is the body of a
-    scoping construct, as in ``With[vars, rhs /; test]``. In that case the
-    whole construct is kept around the test, since the test may depend on
-    the local variables.
+    scoping construct, as in ``With[vars, rhs /; test]``, or the last of
+    several statements, as in ``Module[vars, statement; rhs /; test]``. In
+    that case the whole construct is kept around the test, since the test may
+    depend on the local variables and on the statements.
     """
-    scopes: list[tuple[BaseElement, BaseElement]] = []
+    # The head and the elements before the last one of what is around `replace`.
+    scopes: list[tuple[BaseElement, tuple]] = []
     while True:
         if not isinstance(replace, Expression):
             return
         if replace.has_form(SymbolCondition, 2):
             test = replace.elements[1]
-            for head, variables in reversed(scopes):
-                test = Expression(head, variables, test)
+            for head, leading in reversed(scopes):
+                test = Expression(head, *leading, test)
             yield test
             replace = replace.elements[0]
-        elif any(replace.has_form(head, 2) for head in SCOPING_HEADS):
-            scopes.append((replace.get_head(), replace.elements[0]))
-            replace = replace.elements[1]
+        elif (
+            any(replace.has_form(head, 2) for head in SCOPING_HEADS)
+            or replace.head is SymbolCompoundExpression
+            and replace.elements
+        ):
+            scopes.append((replace.head, replace.elements[:-1]))
+            replace = replace.elements[-1]
         else:
             return
 

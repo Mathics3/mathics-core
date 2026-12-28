@@ -153,7 +153,15 @@ class BaseRule(KeyComparable, ABC):
         fully: bool = True,
         return_list: bool = False,
         max_list: Optional[int] = None,
+        evaluate_body: bool = False,
     ):
+        """
+        Apply the rule to `expression`. The result is None if the rule does not
+        apply; with `return_list`, the list of (at most `max_list`) results.
+
+        `evaluate_body` tells that the result is going to be evaluated right
+        away, see ``mathics.eval.scoping.eval_conditional_rhs()``.
+        """
         result_list = []
         # count = 0
 
@@ -187,7 +195,7 @@ class BaseRule(KeyComparable, ABC):
                     )
                 else:
                     new_expression = self.apply_rule(
-                        expression, vars, options, evaluation
+                        expression, vars, options, evaluation, evaluate_body
                     )
             except RuleApplicationFailed:
                 return None
@@ -263,6 +271,7 @@ class BaseRule(KeyComparable, ABC):
         vars: dict,
         options: dict,
         evaluation: Evaluation,
+        evaluate_body: bool = False,
     ):
         raise NotImplementedError
 
@@ -395,6 +404,7 @@ class RewriteRule(BaseRule):
         vars: dict,
         options: dict,
         evaluation: Evaluation,
+        evaluate_body: bool = False,
     ):
         new = self.replace.replace_vars(vars)
         if new is self.replace and options and isinstance(new, Expression):
@@ -409,6 +419,22 @@ class RewriteRule(BaseRule):
                 cond = cond.evaluate(evaluation)
             if cond is not SymbolTrue:
                 raise RuleApplicationFailed()
+
+        if self._conditions[1]:
+            from mathics.eval.scoping import eval_conditional_rhs
+
+            old_options = evaluation.options
+            if options:
+                evaluation.options = options
+                new = new.copy(reevaluate=True)
+            try:
+                value = eval_conditional_rhs(new, evaluation, evaluate_body)
+            finally:
+                evaluation.options = old_options
+            if not (options and isinstance(value, Expression)):
+                return value
+            new = value.shallow_copy()
+            new.options = options
 
         # If options is a non-empty dict, we need to ensure
         # reevaluation of the whole expression, since 'new' will
