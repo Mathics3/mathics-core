@@ -186,7 +186,7 @@ class Minus(PrefixOperator):
         # don't put e.g. -2/3 in parentheses
         "Minus[expr_Divide]": 'Prefix[{HoldForm[expr]}, "-", 399]',
         "Minus[Infix[expr_, op_, 400, grouping_]]": (
-            'Prefix[{Infix[expr, op, 400, grouping]}, "-", 399]'
+            'Prefix[{HoldForm[Infix[expr, op, 400, grouping]]}, "-", 399]'
         ),
     }
 
