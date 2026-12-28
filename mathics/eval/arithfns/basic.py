@@ -23,7 +23,11 @@ from mathics.core.atoms import (
     RationalOneHalf,
     Real,
 )
-from mathics.core.convert.sympy import from_sympy, mathics_to_sympy_singleton
+from mathics.core.convert.sympy import (
+    from_sympy,
+    mathics_to_sympy,
+    mathics_to_sympy_singleton,
+)
 from mathics.core.element import BaseElement, ElementsProperties
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
@@ -142,12 +146,14 @@ def eval_Plus(*items: BaseElement) -> BaseElement:
     )
 
 
-def _is_user_symbol(element: BaseElement) -> bool:
-    """True for a symbol which is not a System` one: a variable or a parameter."""
-    return (
-        isinstance(element, Symbol)
-        and mathics_to_sympy_singleton.get(element, None) is not None
-    )
+def _is_plain_sympy_symbol(element):
+    """True for a symbol which does not have an special meaning in sympy (like I, Pi, E, etc)."""
+    if not isinstance(element, Symbol):
+        return False
+    if element in mathics_to_sympy_singleton:
+        return False
+    builtin = mathics_to_sympy.get(element.name)
+    return builtin is None or not builtin.sympy_name or not builtin.is_constant()
 
 
 def _power_is_unchanged(base: BaseElement, exponent: BaseElement) -> bool:
@@ -160,11 +166,11 @@ def _power_is_unchanged(base: BaseElement, exponent: BaseElement) -> bool:
         # 0 and 1 are evaluated; for a product, SymPy distributes the exponent.
         if exponent == Integer0 or exponent == Integer1:
             return False
-        return _is_user_symbol(base) or (
+        return _is_plain_sympy_symbol(base) or (
             isinstance(base, Expression) and base.head is SymbolPlus
         )
-    if isinstance(exponent, Rational) or _is_user_symbol(exponent):
-        return _is_user_symbol(base) or (
+    if isinstance(exponent, Rational) or _is_plain_sympy_symbol(exponent):
+        return _is_plain_sympy_symbol(base) or (
             isinstance(base, Expression) and base.head is SymbolPlus
         )
     return False
