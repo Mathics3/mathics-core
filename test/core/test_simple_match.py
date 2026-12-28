@@ -106,3 +106,60 @@ import pytest
 )
 def test_simple_match(str_expr, str_expected, msg):
     check_evaluation(str_expr, str_expected, failure_message=msg)
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected", "msg"),
+    [
+        (
+            "ClearAll[sm]; sm[x___] := {x}; {sm[], sm[1], sm[1, 2]}",
+            "{{}, {1}, {1, 2}}",
+            "sequence blank null with a user head",
+        ),
+        (
+            "ClearAll[sm]; sm[x__] := {x}; {sm[], sm[1], sm[1, 2]}",
+            "{sm[], {1}, {1, 2}}",
+            "sequence blank with a user head",
+        ),
+        (
+            "ClearAll[sm]; SetAttributes[sm, Orderless]; sm[x___] := {x}; {sm[b, a], sm[c, b, a]}",
+            "{{a, b}, {a, b, c}}",
+            "Orderless head",
+        ),
+        (
+            "ClearAll[sm]; SetAttributes[sm, Flat]; sm[x___] := {x}; {sm[a, sm[b, c]], sm[]}",
+            "{{a, {b, c}}, {}}",
+            "Flat head",
+        ),
+        (
+            "ClearAll[sm]; sm[x___Integer] := {x}; {sm[1, 2], sm[1, a]}",
+            "{{1, 2}, sm[1, a]}",
+            "sequence with a head is left to the general algorithm",
+        ),
+        (
+            "ClearAll[sm]; sm[x___] := Length[{x}]; Table[sm @@ Range[i], {i, 0, 3}]",
+            "{0, 1, 2, 3}",
+            "number of arguments",
+        ),
+        ("a b c d e", "a b c d e", "Times with no change"),
+        ("Times[]", "1", "empty Times"),
+        ("Plus[a]", "a", "Plus with a single argument"),
+        (
+            "{x^2, x^(-5/6), x^(1/2), a^0, a^1}",
+            "{x^2, 1/x^(5/6), Sqrt[x], 1, a}",
+            "Power",
+        ),
+        (
+            "{(a + b x)^(-1/2), (a + b x)^2, (2 + x)^(1/3), (2 x + 2)^3}",
+            "{1/Sqrt[a + b x], (a + b x)^2, (2 + x)^(1/3), (2 + 2 x)^3}",
+            "Power of a sum",
+        ),
+        (
+            "{(x^2)^(1/2), (a b)^2, (-8)^(1/3), 2^(1/2) Sqrt[2]}",
+            "{Sqrt[x^2], a^2 b^2, 2 (-1)^(1/3), 2}",
+            "Power evaluates",
+        ),
+    ],
+)
+def test_sequence_blank_and_power_shortcuts(str_expr, str_expected, msg):
+    check_evaluation(str_expr, str_expected, failure_message=msg)

@@ -212,7 +212,7 @@ class BaseRule(KeyComparable, ABC):
                 # only first possibility counts
 
         try:
-            bindings = self.pattern.simple_match(expression)
+            bindings = self.pattern.simple_match(expression, not return_list)
             if bindings is NOT_SIMPLE:
                 self.pattern.match(
                     expression,

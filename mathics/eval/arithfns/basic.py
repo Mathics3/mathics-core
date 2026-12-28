@@ -187,6 +187,22 @@ def eval_Power(base, exponent, power_fn_eval: Callable, evaluation: Evaluation):
             SymbolTimes, factor, Expression(SymbolPower, IntegerM1, yhalf)
         )
 
+    # A user symbol, or a sum, raised to an exact rational exponent is left
+    # as it is: avoid the round trip through SymPy to find that out.
+    if isinstance(exponent, (Integer, Rational)) and (
+        (
+            isinstance(base, Symbol)
+            and not base.name.startswith("System`")
+            and exponent not in (Integer0, Integer1)
+        )
+        or (
+            isinstance(base, Expression)
+            and base.head is SymbolPlus
+            and isinstance(exponent, Rational)
+        )
+    ):
+        return None
+
     result = power_fn_eval(Expression(SymbolSequence, base, exponent), evaluation)
     if result is SymbolIndeterminate:
         evaluation.message("Power", "indet", Expression(SymbolPower, base, exponent))
