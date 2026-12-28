@@ -39,7 +39,7 @@ def create_class_function(
                     f"{operator_name}[args__]",
                 ): (
                     (
-                        '%s[{args}, "%s"]'
+                        'HoldForm[%s[{args}, "%s"]]'
                         % (mathics3_format_function_name, operator_string)
                     )
                 )
