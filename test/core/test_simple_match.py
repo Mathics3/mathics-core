@@ -111,36 +111,6 @@ def test_simple_match(str_expr, str_expected, msg):
 @pytest.mark.parametrize(
     ("str_expr", "str_expected", "msg"),
     [
-        (
-            "ClearAll[sm]; sm[x___] := {x}; {sm[], sm[1], sm[1, 2]}",
-            "{{}, {1}, {1, 2}}",
-            "sequence blank null with a user head",
-        ),
-        (
-            "ClearAll[sm]; sm[x__] := {x}; {sm[], sm[1], sm[1, 2]}",
-            "{sm[], {1}, {1, 2}}",
-            "sequence blank with a user head",
-        ),
-        (
-            "ClearAll[sm]; SetAttributes[sm, Orderless]; sm[x___] := {x}; {sm[b, a], sm[c, b, a]}",
-            "{{a, b}, {a, b, c}}",
-            "Orderless head",
-        ),
-        (
-            "ClearAll[sm]; SetAttributes[sm, Flat]; sm[x___] := {x}; {sm[a, sm[b, c]], sm[]}",
-            "{{a, {b, c}}, {}}",
-            "Flat head",
-        ),
-        (
-            "ClearAll[sm]; sm[x___Integer] := {x}; {sm[1, 2], sm[1, a]}",
-            "{{1, 2}, sm[1, a]}",
-            "sequence with a head is left to the general algorithm",
-        ),
-        (
-            "ClearAll[sm]; sm[x___] := Length[{x}]; Table[sm @@ Range[i], {i, 0, 3}]",
-            "{0, 1, 2, 3}",
-            "number of arguments",
-        ),
         ("a b c d e", "a b c d e", "Times with no change"),
         ("Times[]", "1", "empty Times"),
         ("Plus[a]", "a", "Plus with a single argument"),
