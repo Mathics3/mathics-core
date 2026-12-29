@@ -488,10 +488,11 @@ class Pattern(PatternObject):
     ) -> Union[int, tuple]:
         return self.pattern.get_match_count(vars_dict)
 
+    def may_match(self, expression: BaseElement) -> bool:
+        return self.pattern.may_match(expression)
+
     def match(self, expression: Expression, pattern_context: dict):
         """Match with a (named) pattern"""
-        from mathics.builtin.patterns.composite import OptionsPattern
-
         yield_func = pattern_context["yield_func"]
         vars_dict = pattern_context["vars_dict"]
 
@@ -501,17 +502,7 @@ class Pattern(PatternObject):
             new_vars_dict[self.varname] = expression
             pattern_context = pattern_context.copy()
             pattern_context["vars_dict"] = new_vars_dict
-            # for vars_2, rest in self.pattern.match(
-            #    expression, new_vars_dict, evaluation):
-            #    yield vars_2, rest
-            if isinstance(self.pattern, OptionsPattern):
-                self.pattern.match(
-                    expression=expression, pattern_context=pattern_context
-                )
-            else:
-                self.pattern.match(
-                    expression=expression, pattern_context=pattern_context
-                )
+            self.pattern.match(expression=expression, pattern_context=pattern_context)
         else:
             if existing.sameQ(expression):
                 yield_func(vars_dict, None)

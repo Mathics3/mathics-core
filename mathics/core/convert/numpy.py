@@ -40,7 +40,7 @@ def to_ndarray(m: BaseElement) -> Optional[numpy.ndarray]:
         rows.append(values)
     if len({len(row) for row in rows}) != 1 or len(rows[0]) == 0:
         return None
-    result = numpy.array(rows)
+    result: numpy.ndarray = numpy.array(rows)
     if not result.imag.any():
         result = result.real
     return result

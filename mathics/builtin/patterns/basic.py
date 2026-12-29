@@ -103,6 +103,10 @@ class Blank(_Blank):
     }
     summary_text = "match to any single expression"
 
+    def may_match(self, expression: BaseElement) -> bool:
+        target_head = self.target_head
+        return target_head is None or expression.get_head() is target_head
+
     def match(self, expression: BaseElement, pattern_context: dict):
         target_head = self.target_head
         if target_head is not None and expression.get_head() is not target_head:
