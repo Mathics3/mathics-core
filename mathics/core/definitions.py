@@ -1350,17 +1350,6 @@ LITERAL_APPENDED = "literal appended"
 INSERTED = "inserted"
 
 
-def _argument_kinds(pattern, arity: int) -> tuple:
-    """
-    What the pattern of a rule with `arity` arguments says about each of them,
-    see ``mathics.core.pattern.specificity.signature()``.
-    """
-    from mathics.core.pattern.specificity import signature
-
-    sig = signature(pattern)
-    return sig[2] if sig is not None else (None,) * arity
-
-
 def _position_of(values: list[BaseRule], rule: BaseRule, start: int = 0) -> int | None:
     """The position of the very object `rule` in `values`, from `start` on."""
     for position in range(start, len(values)):
@@ -1465,7 +1454,7 @@ class OverlapGroups:
         return literal_key(core.expr)
 
     def _add(self, rule: BaseRule) -> None:
-        from mathics.core.pattern.specificity import SignatureIndex, overlap_key
+        from mathics.core.pattern.specificity import LessSpecificIndex, overlap_key
 
         identity = rule_identity(rule)
         if identity is not None:
@@ -1479,8 +1468,8 @@ class OverlapGroups:
         else:
             index = self.nonliteral.get(key)
             if index is None:
-                index = self.nonliteral[key] = SignatureIndex(key[1])
-            index.add(rule, _argument_kinds(rule.pattern, key[1]))
+                index = self.nonliteral[key] = LessSpecificIndex()
+            index.add(rule)
 
     def _remove(self, rule: BaseRule) -> None:
         from mathics.core.pattern.specificity import overlap_key
@@ -1497,7 +1486,7 @@ class OverlapGroups:
         else:
             index = self.nonliteral.get(key)
             if index is not None:
-                index.remove(rule, _argument_kinds(rule.pattern, key[1]))
+                index.remove(rule)
 
     @staticmethod
     def _discard(bucket: Optional[list], rule: BaseRule) -> None:
@@ -1533,11 +1522,7 @@ class OverlapGroups:
                 candidates = values[region_start:]
             else:
                 index = self.nonliteral.get(key)
-                found = (
-                    []
-                    if index is None
-                    else index.candidates(_argument_kinds(pattern, key[1]))
-                )
+                found = [] if index is None else index.candidates(pattern)
                 candidates = found + self.catch_all
 
         # A rule with the same identity is replaced, whichever kind of pattern
