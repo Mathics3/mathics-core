@@ -1347,7 +1347,7 @@ class SplitBy(Builtin):
 
         plist = [t for t in mlist.elements]
         if not plist:
-            return Expression(mlist.head)
+            return ListExpression()
 
         result = [[plist[0]]]
         prev = Expression(func, plist[0]).evaluate(evaluation)
