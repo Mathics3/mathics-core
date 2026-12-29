@@ -2,6 +2,7 @@
 Numerical Properties
 """
 
+from abc import ABC
 from itertools import combinations
 
 import sympy
@@ -17,6 +18,28 @@ from mathics.core.symbols import BooleanType, SymbolFalse, SymbolTrue
 from mathics.core.systemsymbols import SymbolExpandAll, SymbolSimplify
 from mathics.eval.arithmetic import test_zero_arithmetic_expr
 from mathics.eval.nevaluator import eval_N
+from mathics.eval.numerify import numerify
+from mathics.eval.testing_expressions import do_cmp
+
+
+class _SignTest(Builtin, ABC):
+    """
+    A class for the built-in functions that test the sign of a number:
+    Negative, NonNegative, NonPositive and Positive.
+
+    The number is compared with 0 here, and not with Less, Greater, etc.:
+    these give a message for a number that is not real, while a sign test
+    just gives False.
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+
+    # The results of comparing the number with 0 for which the test is True.
+    wanted: tuple[int, ...] = ()
+
+    def eval(self, x, evaluation: Evaluation) -> BooleanType:
+        "%(name)s[x_?NumericQ]"
+        return from_bool(do_cmp(numerify(x, evaluation), Integer0) in self.wanted)
 
 
 class CoprimeQ(Builtin):
@@ -239,7 +262,7 @@ class MachineNumberQ(Test):
         return is_machine_precision(expr)
 
 
-class Negative(Builtin):
+class Negative(_SignTest):
     """
     <url>:WMA link:https://reference.wolfram.com/language/ref/Negative.html</url>
 
@@ -262,16 +285,14 @@ class Negative(Builtin):
      = {False, True}
     """
 
-    attributes = A_LISTABLE | A_PROTECTED
-
     rules = {
-        "Negative[x_?NumericQ]": "If[x < 0, True, False, False]",
         "Negative[DirectedInfinity[x_?NumericQ]]": "Negative[x]",
     }
     summary_text = "test whether an expression is a negative number"
+    wanted = (-1,)
 
 
-class NonNegative(Builtin):
+class NonNegative(_SignTest):
     """
     <url>:WMA link:https://reference.wolfram.com/language/ref/NonNegative.html</url>
 
@@ -284,16 +305,14 @@ class NonNegative(Builtin):
      = {False, True}
     """
 
-    attributes = A_LISTABLE | A_PROTECTED
-
     rules = {
-        "NonNegative[x_?NumericQ]": "If[x >= 0, True, False, False]",
         "NonNegative[DirectedInfinity[x_?NumericQ]]": "NonNegative[x]",
     }
     summary_text = "test whether an expression is a non-negative number"
+    wanted = (0, 1)
 
 
-class NonPositive(Builtin):
+class NonPositive(_SignTest):
     """
     <url>:WMA link:https://reference.wolfram.com/language/ref/NonPositive.html</url>
 
@@ -306,13 +325,11 @@ class NonPositive(Builtin):
      = {False, True}
     """
 
-    attributes = A_LISTABLE | A_PROTECTED
-
     rules = {
-        "NonPositive[x_?NumericQ]": "If[x <= 0, True, False, False]",
         "NonPositive[DirectedInfinity[x_?NumericQ]]": "NonPositive[x]",
     }
     summary_text = "test whether an expression is a non-positive number"
+    wanted = (-1, 0)
 
 
 class NumberQ(Test):
@@ -493,7 +510,7 @@ class PossibleZeroQ(SympyFunction):
         return from_python(result)
 
 
-class Positive(Builtin):
+class Positive(_SignTest):
     """
     <url>
     :WMA link:
@@ -514,13 +531,11 @@ class Positive(Builtin):
      = False
     """
 
-    attributes = A_LISTABLE | A_PROTECTED
-
     rules = {
-        "Positive[x_?NumericQ]": "If[x > 0, True, False, False]",
         "Positive[DirectedInfinity[x_?NumericQ]]": "Positive[x]",
     }
     summary_text = "test whether an expression is a positive number"
+    wanted = (1,)
 
 
 class PrimeQ(SympyFunction):

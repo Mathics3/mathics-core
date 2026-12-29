@@ -228,6 +228,18 @@ def test_list_oriented(str_expr, msgs, str_expected, fail_msg):
         ),
         ("1 == I", (), "False", "Equal does not emit nord"),
         ("1 != I", (), "True", "Unequal does not emit nord"),
+        (
+            "{Positive[I], NonNegative[I], Negative[I], NonPositive[I]}",
+            (),
+            "{False, False, False, False}",
+            "Sign tests stay silent on complex",
+        ),
+        (
+            "{Positive[Sin[I]], Negative[Log[-1]], Positive[I Infinity]}",
+            (),
+            "{False, False, False}",
+            "Sign tests stay silent on non-real numeric expressions",
+        ),
         ("Min[1, I]", (), "Min[I, 1]", "Min stays silent on complex"),
         ("Max[1, I]", (), "Max[I, 1]", "Max stays silent on complex"),
         ("1 < Infinity", (), "True", "Real Infinity is orderable"),
