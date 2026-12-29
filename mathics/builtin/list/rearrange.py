@@ -1325,6 +1325,9 @@ class SplitBy(Builtin):
 
     >> SplitBy[{1, 2, 1, 1.2}, {Round, Identity}]
      = {{{1}}, {{2}}, {{1}, {1.2}}}
+
+    >> SplitBy[{}, Round]
+     = {}
     """
 
     rules = {
@@ -1343,6 +1346,8 @@ class SplitBy(Builtin):
             return
 
         plist = [t for t in mlist.elements]
+        if not plist:
+            return ListExpression()
 
         result = [[plist[0]]]
         prev = Expression(func, plist[0]).evaluate(evaluation)
