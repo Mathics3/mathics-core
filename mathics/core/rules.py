@@ -60,6 +60,7 @@ from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.keycomparable import PATTERN_SORT_KEY_CONDITIONAL, KeyComparable
 from mathics.core.pattern import BasePattern, StopGenerator
+from mathics.core.pattern.base import NOT_SIMPLE
 from mathics.core.symbols import SymbolTrue, strip_context
 from mathics.core.systemsymbols import RULE_SYMBOL_HEADS, SymbolCondition
 
@@ -157,6 +158,15 @@ class BaseRule(KeyComparable, ABC):
         if return_list and max_list is not None and max_list <= 0:
             return []
 
+        # The timeout and the interrupts are checked here, between two
+        # applications of rules, because the shortcuts below skip the
+        # checks of the general matching algorithm.
+        evaluation.check_stopped()
+
+        # Cheap test: leave out the rules that certainly do not match.
+        if not self.pattern.may_match(expression):
+            return [] if return_list else None
+
         def yield_match(vars, rest):
             if rest is None:
                 rest = ([], [])
@@ -202,15 +212,19 @@ class BaseRule(KeyComparable, ABC):
                 # only first possibility counts
 
         try:
-            self.pattern.match(
-                expression,
-                pattern_context={
-                    "yield_func": yield_match,
-                    "vars_dict": {},
-                    "evaluation": evaluation,
-                    "fully": fully,
-                },
-            )
+            bindings = self.pattern.simple_match(expression)
+            if bindings is NOT_SIMPLE:
+                self.pattern.match(
+                    expression,
+                    pattern_context={
+                        "yield_func": yield_match,
+                        "vars_dict": {},
+                        "evaluation": evaluation,
+                        "fully": fully,
+                    },
+                )
+            elif bindings is not None:
+                yield_match(bindings, None)
         except StopGenerator_BaseRule as exc:
             # FIXME: figure where these values are not getting set or updated properly.
             # For now we have to take a pessimistic view
