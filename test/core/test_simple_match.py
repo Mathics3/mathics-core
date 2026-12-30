@@ -106,3 +106,58 @@ import pytest
 )
 def test_simple_match(str_expr, str_expected, msg):
     check_evaluation(str_expr, str_expected, failure_message=msg)
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected", "msg"),
+    [
+        ("a b c d e", "a b c d e", "Times with no change"),
+        ("Times[]", "1", "empty Times"),
+        ("Plus[a]", "a", "Plus with a single argument"),
+        (
+            "{x^2, x^(-5/6), x^(1/2), a^0, a^1}",
+            "{x^2, 1/x^(5/6), Sqrt[x], 1, a}",
+            "Power",
+        ),
+        (
+            "{(a + b x)^(-1/2), (a + b x)^2, (2 + x)^(1/3), (2 x + 2)^3}",
+            "{1/Sqrt[a + b x], (a + b x)^2, (2 + x)^(1/3), (2 + 2 x)^3}",
+            "Power of a sum",
+        ),
+        (
+            "{(x^2)^(1/2), (a b)^2, (-8)^(1/3), 2^(1/2) Sqrt[2]}",
+            "{Sqrt[x^2], a^2 b^2, 2 (-1)^(1/3), 2}",
+            "Power evaluates",
+        ),
+    ],
+)
+def test_sequence_blank_and_power_shortcuts(str_expr, str_expected, msg):
+    check_evaluation(str_expr, str_expected, failure_message=msg)
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected", "msg"),
+    [
+        (
+            "ClearAll[sm, g]; SetAttributes[sm, Flat]; "
+            "sm[x__] := g[x] /; Length[{x}] == 2; sm[a, b, c]",
+            "g[g[a, b], c]",
+            "Flat: if the condition fails, the other matches are tried",
+        ),
+        (
+            "ClearAll[sm, g]; SetAttributes[sm, Flat]; "
+            "sm[x__] := With[{n = Length[{x}]}, g[x] /; n == 2]; sm[a, b, c]",
+            "g[g[a, b], c]",
+            "Flat: the same with the condition inside With",
+        ),
+        (
+            "ClearAll[sm, g]; SetAttributes[sm, Orderless]; "
+            "sm[x__] := g[x] /; {x}[[1]] === b; sm[a, b]",
+            "sm[a, b]",
+            "Orderless: the other orders are not tried, as in WMA",
+        ),
+        ("ClearAll[sm, g]", "Null", "clean up"),
+    ],
+)
+def test_condition_fails_in_first_match(str_expr, str_expected, msg):
+    check_evaluation(str_expr, str_expected, failure_message=msg)

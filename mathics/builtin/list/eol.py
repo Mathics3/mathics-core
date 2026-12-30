@@ -237,8 +237,9 @@ class Cases(Builtin):
             def callback(level):
                 if match(level, evaluation):
                     result = rule.apply(level, evaluation)
-                    result = result.evaluate(evaluation)
-                    results.append(result)
+                    # None if a condition in the right-hand side fails.
+                    if result is not None:
+                        results.append(result.evaluate(evaluation))
                 return level
 
         else:

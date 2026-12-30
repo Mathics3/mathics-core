@@ -23,7 +23,11 @@ from mathics.core.atoms import (
     RationalOneHalf,
     Real,
 )
-from mathics.core.convert.sympy import from_sympy
+from mathics.core.convert.sympy import (
+    from_sympy,
+    mathics_to_sympy,
+    mathics_to_sympy_singleton,
+)
 from mathics.core.element import BaseElement, ElementsProperties
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
@@ -100,6 +104,8 @@ def eval_Plus(*items: BaseElement) -> BaseElement:
                     )
 
     for item in items_tuple:
+        if item is SymbolIndeterminate:
+            return item
         count = rest = None
         if item.has_form(SymbolTimes, None):
             for element in item.elements:
@@ -140,6 +146,36 @@ def eval_Plus(*items: BaseElement) -> BaseElement:
         *elements,
         elements_properties=ElementsProperties(False, False, True),
     )
+
+
+def _is_plain_sympy_symbol(element):
+    """True for a symbol which does not have an special meaning in sympy (like I, Pi, E, etc)."""
+    if not isinstance(element, Symbol):
+        return False
+    if element in mathics_to_sympy_singleton:
+        return False
+    builtin = mathics_to_sympy.get(element.name)
+    return builtin is None or not builtin.sympy_name or not builtin.is_constant()
+
+
+def _power_is_unchanged(base: BaseElement, exponent: BaseElement) -> bool:
+    """
+    True if ``Power[base, exponent]`` is certainly left unchanged by
+    SymPy, so there is no need to ask. It is a conservative check: for any
+    other case, this returns False and SymPy is asked.
+    """
+    if isinstance(exponent, Integer):
+        # 0 and 1 are evaluated; for a product, SymPy distributes the exponent.
+        if exponent == Integer0 or exponent == Integer1:
+            return False
+        return _is_plain_sympy_symbol(base) or (
+            isinstance(base, Expression) and base.head is SymbolPlus
+        )
+    if isinstance(exponent, Rational) or _is_plain_sympy_symbol(exponent):
+        return _is_plain_sympy_symbol(base) or (
+            isinstance(base, Expression) and base.head is SymbolPlus
+        )
+    return False
 
 
 def eval_Power(base, exponent, power_fn_eval: Callable, evaluation: Evaluation):
@@ -186,6 +222,12 @@ def eval_Power(base, exponent, power_fn_eval: Callable, evaluation: Evaluation):
         return Expression(
             SymbolTimes, factor, Expression(SymbolPower, IntegerM1, yhalf)
         )
+
+    # A user symbol, or a sum, raised to an exact exponent which is a
+    # rational or a user symbol is left as it is: avoid the round trip
+    # through SymPy to find that out.
+    if _power_is_unchanged(base, exponent):
+        return None
 
     result = power_fn_eval(Expression(SymbolSequence, base, exponent), evaluation)
     if result is SymbolIndeterminate:

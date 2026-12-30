@@ -1614,7 +1614,7 @@ class Expression(BaseElement, NumericOperators, EvalMixin):
 
         for rule in rules():
             try:
-                result = rule.apply(new, evaluation, fully=False)
+                result = rule.apply(new, evaluation, fully=False, evaluate_body=True)
             except OverflowError:
                 evaluation.message("General", "ovfl")
                 return Expression(SymbolOverflow), False
