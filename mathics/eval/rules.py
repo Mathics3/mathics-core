@@ -5,6 +5,7 @@ from mathics.core.element import BaseElement
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
+from mathics.core.rule_table import RuleTable
 from mathics.core.rules import RewriteRule, is_rule
 from mathics.core.symbols import Atom, Symbol, SymbolList
 from mathics.core.systemsymbols import SymbolDispatch, SymbolRule, SymbolRuleDelayed
@@ -33,7 +34,10 @@ def create_rules(
 
     """
     if isinstance(rules_expr, Dispatch):
-        return rules_expr.rules, False
+        # The table, not the plain list of rules: it iterates over the rules in the
+        # same order, and ``do_apply_rules`` uses it to try only the rules that
+        # may match each subexpression.
+        return rules_expr.table, False
     if rules_expr.has_form(SymbolDispatch, None):
         if rules_expr.get_head() is SymbolList:
             return Dispatch(rules_expr.elements, evaluation)
@@ -91,8 +95,31 @@ def create_rules(
             )
             return None, True
 
-        result.append(RewriteRule(rule.elements[0], rule.elements[1]))
+        result.append(compiled_rewrite_rule(rule, evaluation))
     return result, False
+
+
+def compiled_rewrite_rule(rule: Expression, evaluation: Evaluation) -> RewriteRule:
+    """
+    The RewriteRule for `rule`, a Rule or RuleDelayed expression.
+
+    Compiling the pattern of a rule takes much longer than matching it once, and
+    a list of rules kept in a variable is used again and again, as in
+    `expr //. rules`. So the RewriteRule is kept on the rule expression, with the
+    time it was made, and reused while no symbol of the rule (its attributes,
+    defaults and options included) has changed since.
+    """
+    definitions = evaluation.definitions
+    kept = getattr(rule, "_rewrite_rule", None)
+    if kept is not None:
+        made, rewrite_rule = kept
+        if not definitions.is_uncertain_final_value(
+            made, rule._rebuild_cache().symbols
+        ):
+            return rewrite_rule
+    rewrite_rule = RewriteRule(rule.elements[0], rule.elements[1])
+    rule._rewrite_rule = (definitions.now, rewrite_rule)
+    return rewrite_rule
 
 
 def eval_dispatch_atom(
@@ -151,6 +178,7 @@ class Dispatch(Atom):
 
     src: ListExpression
     rules: List[RewriteRule]
+    table: RuleTable
 
     def __init__(
         self, rule_tuple: Tuple[Expression, ...], evaluation: Evaluation
@@ -164,6 +192,7 @@ class Dispatch(Atom):
             ]
         except:
             raise
+        self.table = RuleTable(self.rules)
         self._elements = None
         self._head = SymbolDispatch
 

@@ -13,7 +13,7 @@ modules for WL Built-in functions, variables, core primitives,
 e.g., Symbol, a parser to create Expressions, and an evaluator to
 execute them.
 
-The home page for Mathics3 is https://mathics.org, where you will find a list of screenshots and components making up the system.
+The home page for Mathics3 is https://mathics3.org, where you will find a list of screenshots and components making up the system.
 
 Installing
 ----------
@@ -50,6 +50,38 @@ For a more featureful frontend, see `mathicsscript
 
 For a Django front-end based web front-end see `<https://pypi.org/project/Mathics3-django/>`_.
 
+Model Context Protocol (MCP) Server
+-----------------------------------
+
+Mathics3 Core includes a built-in, zero-dependency `Model Context Protocol (MCP) <https://modelcontextprotocol.io/>`_ server called ``mathics3-mcp`` (over standard input/output JSON-RPC 2.0) so AI agents and LLM clients (such as Claude Desktop, Cursor, OpenCode, and VS Code MCP extensions) can evaluate Wolfram Language expressions and symbolic calculus directly:
+
+.. code-block:: bash
+
+   $ mathics3-mcp
+   # or directly via Python module:
+   $ python -m mathics.mcp_server
+
+To register ``mathics3-mcp`` in an MCP client configuration (e.g., ``claude_desktop_config.json`` or ``mcp.json``):
+
+.. code-block:: json
+
+   {
+     "mcpServers": {
+       "mathics3": {
+         "command": "mathics3-mcp",
+         "args": []
+       }
+     }
+   }
+
+Exposed MCP tools:
+
+* ``wolfram_eval`` — evaluate any Wolfram Language expression in a persistent ``MathicsSession`` (returning ``InputForm``, ``TeXForm``, and session messages).
+* ``wolfram_integrate`` — compute indefinite, definite, or improper symbolic integrals (with optional arbitrary-precision numeric evaluation ``numeric_precision``).
+* ``wolfram_contour_integrate`` — compute closed circular contour integrals on the Riemann sphere.
+* ``wolfram_residue`` — compute Cauchy-Lagrange residues at finite complex poles or ``Infinity``.
+* ``wolfram_pade_approximant`` — compute exact rational Padé approximants of degree ``[m/n]`` about ``x0``.
+* ``wolfram_reset_session`` — reset the persistent Mathics3 session and clear user definitions.
 
 
 Contributing
@@ -65,7 +97,7 @@ Mathics3 is released under the GNU General Public License Version 3 (GPL3).
 
 .. _PyPI: https://pypi.org/project/Mathics/
 .. |mathicsscript| image:: https://github.com/Mathics3/mathicsscript/blob/master/screenshots/mathicsscript1.gif
-.. |mathicssserver| image:: https://mathics.org/images/mathicsserver.png
+.. |mathicssserver| image:: https://mathics3.org/images/mathicsserver.png
 .. |Latest Version| image:: https://badge.fury.io/py/Mathics3.svg
 		 :target: https://badge.fury.io/py/Mathics3
 .. |PyPI Installs| image:: https://pepy.tech/badge/Mathics3

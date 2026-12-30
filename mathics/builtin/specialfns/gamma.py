@@ -21,7 +21,6 @@ from mathics.core.atoms import (
     Number,
     PrecisionReal,
 )
-from mathics.core.atoms.numerics import min_prec
 from mathics.core.attributes import (
     A_LISTABLE,
     A_NUMERIC_FUNCTION,
@@ -39,7 +38,13 @@ from mathics.core.convert.python import from_python
 from mathics.core.convert.sympy import from_sympy
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
-from mathics.core.number import FP_MANTISA_BINARY_DIGITS, dps
+from mathics.core.number import (
+    FP_MANTISA_BINARY_DIGITS,
+    dps,
+    is_machine_precision,
+    is_numeric,
+    min_prec,
+)
 from mathics.core.symbols import Symbol, SymbolSequence
 from mathics.core.systemsymbols import SymbolAutomatic, SymbolGamma
 from mathics.eval.arithmetic import run_mpmath
@@ -103,7 +108,7 @@ class Beta(MPMathMultiFunction):
     # SymPy does not handle Beta for integer arguments.
     def eval(self, a, b, evaluation):
         """Beta[a_, b_]"""
-        if not (a.is_numeric() and b.is_numeric()):
+        if not (is_numeric(a, evaluation) and is_numeric(b, evaluation)):
             return
         gamma_a = Expression(SymbolGamma, a)
         gamma_b = Expression(SymbolGamma, b)
@@ -122,7 +127,7 @@ class Beta(MPMathMultiFunction):
             Expression(SymbolSequence, a, b, Integer0, z), evaluation
         ).get_sequence()
         mpmath_function = self.get_mpmath_function(tuple(args))
-        if any(arg.is_machine_precision() for arg in args):
+        if any(is_machine_precision(arg) for arg in args):
             # If any argument has machine precision, then the entire calculation
             # is done with machine precision.
             float_args = [
@@ -437,6 +442,10 @@ class Pochhammer(SympyFunction):
     >> Table[Pochhammer[0, n], {n, 0, -4, -1}]
      = {1, -1, 1 / 2, -1 / 6, 1 / 24}
 
+    It is a finite product also when $a$ is a negative integer:
+    >> Pochhammer[-5, 5]
+     = -120
+
     Pochhammer uses Gamma for non-Integer values of $n$:
 
     >> Pochhammer[1, 3.001]
@@ -468,6 +477,16 @@ class Pochhammer(SympyFunction):
     }
     summary_text = "compute Pochhammer's symbols"
     sympy_name = "RisingFactorial"
+
+    def eval_exact(self, a, n, evaluation: Evaluation):
+        "Pochhammer[a:(_Integer|_Rational), n_Integer]"
+
+        # The rule Factorial[a + n - 1] / Factorial[a - 1] is
+        # ComplexInfinity / ComplexInfinity, hence Indeterminate, when a
+        # is an integer <= 0, although the product a (a + 1) ... (a + n - 1)
+        # is finite: Pochhammer[-3, 2] = 6. SymPy's rf computes the product
+        # (or, for n < 0, the reciprocal of the falling one).
+        return from_sympy(tracing.run_sympy(sympy.rf, a.to_sympy(), n.value))
 
     def eval_negative_int(self, n, evaluation: Evaluation):
         "Pochhammer[0, n_?Negative]"

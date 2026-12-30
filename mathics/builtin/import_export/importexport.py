@@ -463,7 +463,9 @@ class Import(Builtin):
 
     def eval(self, source, evaluation, options={}):
         "Import[source_, OptionsPattern[]]"
-        return self.eval_element_list(source, ListExpression(), evaluation, options)
+        return self.eval_with_element_list(
+            source, ListExpression(), evaluation, options
+        )
 
     def eval_elements_query(self, source, evaluation, options={}):
         """Import[source_String, "Elements", OptionsPattern[]]"""
@@ -776,15 +778,15 @@ class ExportString(Builtin):
 
     >> ExportString[{{1,2,3,4},{3},{2},{4}}, "CSV"]
      = 1,2,3,4
-     . 3,
-     . 2,
-     . 4,
+     . 3
+     . 2
+     . 4
 
     >> ExportString[{1,2,3,4}, "CSV"]
-     = 1,
-     . 2,
-     . 3,
-     . 4,
+     = 1
+     . 2
+     . 3
+     . 4
     >> ExportString[Integrate[f[x],{x,0,2}], "SVG"]//Head
      = String
     """

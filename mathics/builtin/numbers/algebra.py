@@ -58,6 +58,7 @@ from mathics.eval.numbers.algebra.polynomial import (
     coeff_power,
     coefficient,
     eval_Apart,
+    eval_PolynomialMod,
     expand_polynomial,
     find_all_vars,
     get_exponents_sorted,
@@ -121,9 +122,9 @@ class Apart(Builtin):
     When several variables are involved, the results can be different \
     depending on the main variable:
     >> Apart[1 / (x^2 - y^2), x]
-     = -1 / (2 y (x + y)) + 1 / (2 y (x - y))
+     = 1 / (2 y (x - y)) - 1 / (2 y (x + y))
     >> Apart[1 / (x^2 - y^2), y]
-     = 1 / (2 x (x + y)) + 1 / (2 x (x - y))
+     = 1 / (2 x (x - y)) + 1 / (2 x (x + y))
 
     'Apart' is 'Listable':
     >> Apart[{1 / (x^2 + 5x + 6)}]
@@ -521,29 +522,29 @@ class Collect(Builtin):
 
     ## FIXME: the below ordering is does not match WMA. 4 y^2 should come first.
     >> Collect[2 Sin[x z] (x+2 y^2 + Sin[y] x), y]
-     = 2 x Sin[y] Sin[x z] + 2 x Sin[x z] + 4 y ^ 2 Sin[x z]
+     = 2 x Sin[x z] + 4 y ^ 2 Sin[x z] + 2 x Sin[y] Sin[x z]
 
 
     >> Collect[3 x y+2 Sin[x z] (x+2 y^2 + x) + (x+y)^3, y]
-     = 4 x Sin[x z] + x ^ 3 + y (3 x + 3 x ^ 2) + y ^ 2 (3 x + 4 Sin[x z]) + y ^ 3
+     = x ^ 3 + (3 x + 3 x ^ 2) y + y ^ 3 + 4 x Sin[x z] + y ^ 2 (3 x + 4 Sin[x z])
 
     >> Collect[3 x y+2 Sin[x z] (x+2 y^2 + x) + (x+y)^3, {x,y}]
-     = 4 x Sin[x z] + x ^ 3 + 3 x y + 3 x ^ 2 y + 4 y ^ 2 Sin[x z] + 3 x y ^ 2 + y ^ 3
+     = x ^ 3 + 3 x y + 3 x ^ 2 y + 3 x y ^ 2 + y ^ 3 + 4 x Sin[x z] + 4 y ^ 2 Sin[x z]
 
     >> Collect[3 x y+2 Sin[x z] (x+2 y^2 + x) + (x+y)^3, {x,y}, h]
-     = x h[4 Sin[x z]] + x ^ 3 h[1] + x y h[3] + x ^ 2 y h[3] + y ^ 2 h[4 Sin[x z]] + x y ^ 2 h[3] + y ^ 3 h[1]
+     = x ^ 3 h[1] + y ^ 3 h[1] + x y h[3] + x ^ 2 y h[3] + x y ^ 2 h[3] + x h[4 Sin[x z]] + y ^ 2 h[4 Sin[x z]]
 
     Collect each power of x:
     >> Collect[(1 + a + x)^3, x]
-     = 1 + 3 a + 3 a ^ 2 + a ^ 3 + x (3 + 6 a + 3 a ^ 2) + x ^ 2 (3 + 3 a) + x ^ 3
+     = 1 + 3 a + 3 a ^ 2 + a ^ 3 + (3 + 6 a + 3 a ^ 2) x + (3 + 3 a) x ^ 2 + x ^ 3
 
     Collect terms involving y:
     >> Collect[a x + b y + c x + d y, y]
-     = a x + c x + y (b + d)
+     = a x + c x + (b + d) y
 
     Simplify each coefficient:
     >> Collect[(1 + a + x)^3, x, Simplify]
-     = 1 + 3 a + 3 a ^ 2 + a ^ 3 + x (3 + 6 a + 3 a ^ 2) + x ^ 2 (3 + 3 a) + x ^ 3
+     = 1 + 3 a + 3 a ^ 2 + a ^ 3 + (3 + 6 a + 3 a ^ 2) x + (3 + 3 a) x ^ 2 + x ^ 3
     """
 
     eval_error = Builtin.generic_argument_error
@@ -705,9 +706,9 @@ class Expand(_Expand):
 
     'Expand' expands trigonometric identities
     >> Expand[Sin[x + y], Trig -> True]
-     = Cos[x] Sin[y] + Cos[y] Sin[x]
+     = Cos[y] Sin[x] + Cos[x] Sin[y]
     >> Expand[Tanh[x + y], Trig -> True]
-     = Cosh[x] Sinh[y] / (Cosh[x] Cosh[y] + Sinh[x] Sinh[y]) + Cosh[y] Sinh[x] / (Cosh[x] Cosh[y] + Sinh[x] Sinh[y])
+     = Cosh[y] Sinh[x] / (Cosh[x] Cosh[y] + Sinh[x] Sinh[y]) + Cosh[x] Sinh[y] / (Cosh[x] Cosh[y] + Sinh[x] Sinh[y])
 
     'Expand' does not change any other expression.
     >> Expand[Sin[x (1 + y)]]
@@ -718,7 +719,7 @@ class Expand(_Expand):
 
     ## Not quite right. Mathematica gives moves y (a + x) later in the expression.
     >> Expand[(x+a)^2+(y+a)^2+(x+y)(x+a), y]
-     = a ^ 2 + x (a + x) + y (a + x) + 2 a y + y ^ 2 + (a + x) ^ 2
+     = a ^ 2 + x (a + x) + (a + x) ^ 2 + 2 a y + (a + x) y + y ^ 2
     'Expand' also works in Galois fields
     >> Expand[(1 + a)^12, Modulus -> 3]
      = 1 + a ^ 3 + a ^ 9 + a ^ 12
@@ -779,13 +780,13 @@ class ExpandAll(_Expand):
 
     'ExpandAll' descends into subexpressions:
     >> ExpandAll[(a + Sin[x (1 + y)])^2]
-     = 2 a Sin[x + x y] + a ^ 2 + Sin[x + x y] ^ 2
+     = a ^ 2 + 2 a Sin[x + x y] + Sin[x + x y] ^ 2
 
     >> ExpandAll[Sin[(x+y)^2]]
      = Sin[x ^ 2 + 2 x y + y ^ 2]
 
     >> ExpandAll[Sin[(x+y)^2], Trig->True]
-     = Cos[x ^ 2] Cos[2 x y] Sin[y ^ 2] + Cos[x ^ 2] Cos[y ^ 2] Sin[2 x y] + Cos[2 x y] Cos[y ^ 2] Sin[x ^ 2] - Sin[x ^ 2] Sin[2 x y] Sin[y ^ 2]
+     = Cos[2 x y] Cos[y ^ 2] Sin[x ^ 2] + Cos[x ^ 2] Cos[y ^ 2] Sin[2 x y] + Cos[x ^ 2] Cos[2 x y] Sin[y ^ 2] - Sin[x ^ 2] Sin[2 x y] Sin[y ^ 2]
     'ExpandAll' also expands heads
     >> ExpandAll[((1 + x)(1 + y))[x]]
      = (1 + x + y + x y)[x]
@@ -974,7 +975,7 @@ class Factor(Builtin):
 
     Factor can also be used with equations:
     >> Factor[x a == x b + x c]
-     = a x ⩵ x (b + c)
+     = a x ⩵ (b + c) x
 
     And lists:
     >> Factor[{x + x^2, 2 x + 2 y + 2}]
@@ -1034,7 +1035,7 @@ class FactorTermsList(Builtin):
     >> FactorTermsList[x^2 - 2 x + 1]
      = {1, 1 - 2 x + x ^ 2}
     >> f = 3 (-1 + 2 x) (-1 + y) (1 - a)
-     = 3 (-1 + 2 x) (-1 + y) (1 - a)
+     = 3 (1 - a) (-1 + 2 x) (-1 + y)
     >> FactorTermsList[f]
      = {-3, -1 + a + 2 x - 2 a x + y - a y - 2 x y + 2 a x y}
     >> FactorTermsList[f, x]
@@ -1385,6 +1386,41 @@ class Numerator(_Algebraic):
             return
 
         return eval_Numerator(expr, evaluation, algebraic_options)
+
+
+class PolynomialMod(Builtin):
+    """
+    <url>:WMA link:
+    https://reference.wolfram.com/language/ref/PolynomialMod.html</url>
+
+    <dl>
+      <dt>'PolynomialMod'[$poly$, $m$]
+      <dd>for a positive integer $m$, gives $poly$ expanded, with all its \
+          coefficients reduced modulo $m$.
+    </dl>
+
+    >> PolynomialMod[3 x ^ 2 + 2 x + 1, 2]
+     = 1 + x ^ 2
+    >> PolynomialMod[3 x ^ 3 + 21 x ^ 2 - 7 x + 55, 9]
+     = 1 + 2 x + 3 x ^ 2 + 3 x ^ 3
+    >> PolynomialMod[1234 (x + y) ^ 7 - (x - y) ^ 5, 7]
+     = 6 x ^ 5 + 2 x ^ 7 + 5 x ^ 4 y + 4 x ^ 3 y ^ 2 + 3 x ^ 2 y ^ 3 + 2 x y ^ 4 + y ^ 5 + 2 y ^ 7
+
+    Parts that are not polynomials are treated as variables:
+    >> PolynomialMod[3 f[1] + 2 f[2] - f[3], 2]
+     = f[1] + f[3]
+
+    Reduction modulo a polynomial is not supported yet.
+    """
+
+    summary_text = "reduce the coefficients of a polynomial modulo an integer"
+
+    def eval(self, poly, m: Integer, evaluation: Evaluation):
+        "PolynomialMod[poly_, m_Integer]"
+        modulus = m.value
+        if modulus <= 0:
+            return None
+        return eval_PolynomialMod(poly, modulus)
 
 
 class PolynomialQ(Builtin):

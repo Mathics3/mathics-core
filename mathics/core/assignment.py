@@ -5,9 +5,9 @@
 Support for Set and SetDelayed, and other assignment-like builtins
 """
 
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, Optional
 
-from mathics.core.atoms import Integer1
+from mathics.core.atoms import Integer1, Number, String
 from mathics.core.attributes import A_PROTECTED
 from mathics.core.definitions import Definitions
 from mathics.core.element import BaseElement
@@ -20,9 +20,19 @@ from mathics.core.systemsymbols import (
     SymbolBlank,
     SymbolFormat,
     SymbolHoldPattern,
+    SymbolInfinity,
+    SymbolMachinePrecision,
+    SymbolN,
     SymbolOptionValue,
     SymbolPattern,
     SymbolRuleDelayed,
+)
+from mathics.eval.nevaluator import is_infinity, normalize_n_precision
+
+# WMA shows the machine precision in an NValues pattern as the pair
+# {MachinePrecision, MachinePrecision}, while it is stored as MachinePrecision.
+NVALUE_MACHINE_PRECISION = ListExpression(
+    SymbolMachinePrecision, SymbolMachinePrecision
 )
 
 
@@ -37,14 +47,56 @@ def build_rulopc(optval: BaseElement) -> RewriteRule:
     )
 
 
-def get_symbol_list(expr: Expression, error_callback: Callable) -> Optional[List[str]]:
+def nvalue_pattern_from_wma(pattern: BaseElement) -> BaseElement:
     """
-    If ``expr`` is of the form ``List[Symbol___]`` returns a list
-    with the names of the symbols as elements.
-    If `expr` is a ``Symbol``, returns a list with a
-    with the name of `expr` as its only element.
-    Otherwise, calls `error_callback` over the element,
-    and returns None.
+    Converts the precision in an N rule from the form that WMA shows to the
+    form in which it is stored: N[x, {MachinePrecision, MachinePrecision}]
+    to N[x, MachinePrecision], N[x, {p, Infinity}] and N[x, p] to N[x, p.],
+    and N[x, {p, a}] to N[x, {p., a.}].
+    """
+    if not pattern.has_form(SymbolN, 2):
+        return pattern
+    expr, prec = pattern.get_elements()
+    if prec.sameQ(NVALUE_MACHINE_PRECISION):
+        prec = SymbolMachinePrecision
+    elif prec.has_form(SymbolList, 2) and is_infinity(prec.get_elements()[1]):
+        prec = prec.get_elements()[0]
+    new_prec = normalize_n_precision(prec)
+    if new_prec is pattern.get_elements()[1]:
+        return pattern
+    return Expression(SymbolN, expr, new_prec)
+
+
+def nvalue_pattern_to_wma(pattern: BaseElement) -> BaseElement:
+    """
+    Converts the precision in a stored N rule to the form that WMA shows:
+    N[x, MachinePrecision] to N[x, {MachinePrecision, MachinePrecision}],
+    and N[x, p.] to N[x, {p., Infinity}].
+    """
+    if not pattern.has_form(SymbolN, 2):
+        return pattern
+    expr, prec = pattern.get_elements()
+    if prec is SymbolMachinePrecision:
+        return Expression(SymbolN, expr, NVALUE_MACHINE_PRECISION)
+    if isinstance(prec, Number):
+        return Expression(SymbolN, expr, ListExpression(prec, SymbolInfinity))
+    return pattern
+
+
+def get_symbol_list(
+    expr: Expression,
+    error_callback: Callable,
+    valid_name: Callable,
+    stop_on_failure: bool = False,
+) -> Optional[list[str]]:
+    """
+    If ``expr`` is of the form ``List[___]`` returns a list
+    with the names of the valid symbol references in the list.
+    An element is a valid symbol reference if it is a Symbol,
+    or it is a ``String``, and valid_name returns a string.
+
+    Otherwise, error_callback is called with the wrong argument
+    as a parameter.
 
     Parameters
     ----------
@@ -52,10 +104,16 @@ def get_symbol_list(expr: Expression, error_callback: Callable) -> Optional[List
         The expression to be converted.
     error_callback : Callable
         a callback function to call if the conversion fails.
+    valid_name: Callable
+        a callback function that decides which is the true
+        name of the symbol.
+    stop_on_failure: bool (optional)
+        If True, return None if some of the elements cannot
+        be interpreted as a symbol. Default False.
 
     Returns
     -------
-    values : Optional[List[str]]
+    values : List[str]
         a list with the names, or None.
 
     """
@@ -65,12 +123,19 @@ def get_symbol_list(expr: Expression, error_callback: Callable) -> Optional[List
         list_expr = [expr]
     values = []
     for item in list_expr:
-        name = item.get_name()
-        if name:
-            values.append(name)
+        if isinstance(item, String):
+            name = valid_name(item.value)
+            if name is None:
+                if stop_on_failure:
+                    return None
+            else:
+                values.append(name)
+        elif isinstance(item, Symbol):
+            values.append(item.get_name())
         else:
             error_callback(item)
-            return None
+            if stop_on_failure:
+                return None
     return values
 
 
@@ -168,6 +233,10 @@ def get_symbol_values(
             pattern = rule.pattern
             if pattern.has_form(SymbolHoldPattern, 1):
                 expr_pattern = pattern.expr
+            elif rule_list_field == "nvalues":
+                expr_pattern = Expression(
+                    SymbolHoldPattern, nvalue_pattern_to_wma(pattern.expr)
+                )
             else:
                 expr_pattern = Expression(SymbolHoldPattern, pattern.expr)
             elements.append(Expression(SymbolRuleDelayed, expr_pattern, rule.replace))
@@ -254,7 +323,7 @@ def rejected_because_protected(
 
 def unroll_patterns(
     lhs: BaseElement, rhs: BaseElement, evaluation: Evaluation
-) -> Tuple[BaseElement, BaseElement]:
+) -> tuple[BaseElement, BaseElement]:
     """
     Pattern[symb, pat]=rhs -> pat = (rhs/.(symb->pat))
     HoldPattern[lhs] = rhs -> lhs = rhs

@@ -11,6 +11,7 @@ from functools import cached_property
 from itertools import chain
 from typing import (
     TYPE_CHECKING,
+    Any,
     Callable,
     Dict,
     Optional,
@@ -28,6 +29,7 @@ from mathics.core.expression import Expression
 from mathics.core.keycomparable import (
     BASIC_ATOM_PATTERN_SORT_KEY,
     BASIC_EXPRESSION_PATTERN_SORT_KEY,
+    BASIC_LITERAL_EXPRESSION_PATTERN_SORT_KEY,
     END_OF_LIST_PATTERN_SORT_KEY,
 )
 from mathics.core.symbols import Atom, Symbol
@@ -64,6 +66,11 @@ class StopGenerator_Pattern(StopGenerator):
     Exception raised when  BasePattern matches
     an expression.
     """
+
+
+# Returned by BasePattern.simple_match() when the pattern is not one of the
+# simple ones that it can handle: the general matching algorithm must be used.
+NOT_SIMPLE = object()
 
 
 class BasePattern(ABC):
@@ -172,6 +179,8 @@ class BasePattern(ABC):
         pattern_object = pattern_objects.get(name)
         if pattern_object is not None:
             return pattern_object(expr, evaluation=evaluation)
+        if isinstance(expr, Symbol):
+            return SymbolPattern(expr, evaluation)
         if isinstance(expr, Atom):
             return AtomPattern(expr, evaluation)
         if isinstance(expr, Expression):
@@ -286,6 +295,31 @@ class BasePattern(ABC):
         """
         raise NotImplementedError
 
+    def simple_match(self, expression: BaseElement, first_only: bool = False):
+        """
+        Match `expression` without the general algorithm, if the pattern is
+        simple enough: ``f[x_, _Integer, y_, a]`` (the head and the elements
+        are single blanks, possibly named and with a head, or symbols), or
+        ``f[x___]`` when only the first solution is needed (`first_only`).
+        Return NOT_SIMPLE if it is not, None if the pattern does not match
+        `expression`, or the dictionary of the values of the pattern
+        variables.
+        """
+        return NOT_SIMPLE
+
+    def may_match(self, expression: BaseElement) -> bool:
+        """
+        A cheap test on the shape of `expression` (head, number of
+        elements, symbols found at fixed positions).  It returns False only
+        if the pattern certainly can not match `expression`, whatever the
+        values of the pattern variables or the result of tests and
+        conditions. When in doubt it returns True.
+
+        It lets a rule be discarded without the generators of the full
+        matching algorithm being set up.
+        """
+        return True
+
     def does_match(self, expression: BaseElement, pattern_context: dict) -> bool:
         """returns True if `expression` matches self or we have
         reached the end of the matches, and False if it does not.
@@ -374,9 +408,6 @@ class AtomPattern(BasePattern):
     def __init__(self, expr: Atom, evaluation: Optional[Evaluation] = None) -> None:
         self.expr = expr
         self.atom = expr
-        if isinstance(expr, Symbol):
-            self.match = self.match_symbol  # type: ignore[method-assign]
-            self.get_match_candidates = self.get_match_symbol_candidates  # type: ignore[method-assign]
 
     def _build_pattern_sort_key(self) -> tuple:
         return BASIC_ATOM_PATTERN_SORT_KEY
@@ -393,22 +424,6 @@ class AtomPattern(BasePattern):
         if target_symbol is self.atom:
             return "ownvalues"
         return None
-
-    def match_symbol(
-        self,
-        expression: BaseElement,
-        pattern_context,
-    ):
-        """Match against a symbol"""
-        assert isinstance(expression, BaseElement)
-        if expression is self.atom:
-            pattern_context["yield_func"](pattern_context["vars_dict"], None)
-
-    def get_match_symbol_candidates(
-        self, elements: tuple, pattern_context: dict
-    ) -> tuple:
-        """Find the sub-tuple of elements that matches the pattern"""
-        return tuple((element for element in elements if element is self.atom))
 
     def match(self, expression: BaseElement, pattern_context: dict):
         """Try to match the pattern with the expression."""
@@ -450,6 +465,32 @@ class AtomPattern(BasePattern):
         )
 
 
+class SymbolPattern(AtomPattern):
+    """
+    A pattern that matches with a Symbol: Symbols are unique, so a
+    match is an identity check.
+
+    This is a subclass rather than bound methods assigned to the
+    instance in ``__init__``: such methods refer back to the instance,
+    and would make every pattern of a Symbol a reference cycle.
+    """
+
+    def may_match(self, expression: BaseElement) -> bool:
+        return expression is self.atom
+
+    def match(self, expression: BaseElement, pattern_context: dict):
+        """Match against a symbol"""
+        assert isinstance(expression, BaseElement)
+        if expression is self.atom:
+            pattern_context["yield_func"](pattern_context["vars_dict"], None)
+
+    def get_match_candidates(
+        self, elements: Tuple[BaseElement], pattern_context: dict
+    ) -> tuple:
+        """Find the sub-tuple of elements that matches the pattern"""
+        return tuple((element for element in elements if element is self.atom))
+
+
 class ExpressionPattern(BasePattern):
     """
     Base class for Pattern that matches with an Expression.
@@ -478,6 +519,15 @@ class ExpressionPattern(BasePattern):
         ]
 
     def _build_pattern_sort_key(self) -> tuple:
+        if self.isliteral:
+            # Keep the shape of BASIC_ATOM_PATTERN_SORT_KEY (magic, int, ...):
+            # atoms share the magic number, so the second slot must be an int
+            # here too, or sorting an Orderless pattern mixing both fails.
+            return (
+                BASIC_LITERAL_EXPRESSION_PATTERN_SORT_KEY,
+                1,
+                self.expr.element_order,
+            )
         return (
             BASIC_EXPRESSION_PATTERN_SORT_KEY,
             self.head.pattern_precedence,
@@ -521,6 +571,63 @@ class ExpressionPattern(BasePattern):
 
     def __repr__(self):
         return f"<ExpressionPattern: {self.expr}>"
+
+    # Plan used by simple_sequence_match(), computed when first needed:
+    # False or (head symbol, variable name or None, minimum number of
+    # elements).
+    _sequence_plan: Any = None
+
+    def _compute_sequence_plan(self):
+        from mathics.builtin.patterns.basic import BlankNullSequence, BlankSequence
+        from mathics.builtin.patterns.composite import Pattern
+
+        if self.isliteral or type(self.head) is not SymbolPattern:
+            return False
+        if len(self.elements) != 1:
+            return False
+        element = self.elements[0]
+        name = None
+        if type(element) is Pattern:
+            name = element.varname
+            element = element.pattern
+        kind = type(element)
+        if kind is not BlankSequence and kind is not BlankNullSequence:
+            return False
+        if element.target_head is not None:
+            return False
+        return (self.head.atom, name, 1 if kind is BlankSequence else 0)
+
+    def simple_sequence_match(self, expression: BaseElement, first_only: bool):
+        """
+        simple_match() for the patterns ``f[x___]`` and ``f[x__]`` (with
+        or without a name). The general algorithm yields then, first, the
+        elements of `expression` as ``Sequence[...]`` (the element itself
+        if there is just one), in the order of the expression; and, for
+        a Flat or Orderless head, more solutions later, which only count
+        if all the solutions are asked for. As OneIdentity matches only
+        patterns with optional elements, it does not matter here.
+        """
+        if not first_only:
+            return NOT_SIMPLE
+        plan = self._sequence_plan
+        if plan is None:
+            plan = self._sequence_plan = self._compute_sequence_plan()
+        if plan is False:
+            return NOT_SIMPLE
+        head, name, min_count = plan
+        if not isinstance(expression, Expression) or expression.head is not head:
+            return NOT_SIMPLE
+        elements = expression.elements
+        count = len(elements)
+        if count < min_count:
+            return None
+        if name is None:
+            return {}
+        if count == 1:
+            return {name: elements[0]}
+        sequence = Expression(SymbolSequence, *elements)
+        sequence.pattern_sequence = True
+        return {name: sequence}
 
     def get_wrappings(self, yield_func: Callable, items: Tuple, pattern_context: dict):
         """
@@ -777,6 +884,9 @@ def expression_pattern_match_element_process_items(
             new_parms["vars_dict"] = new_vars
             new_parms["element_index"] = parms["element_index"] + 1
             new_parms["yield_func"] = element_yield
+            # Only the first element may leave elements unmatched before it (a
+            # partial match of a Flat expression); the next one starts right after.
+            new_parms["first"] = False
             del new_parms["element"]
             pattern.match_element(
                 element=parms["next_element"], pattern_context=new_parms

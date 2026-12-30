@@ -10,7 +10,6 @@ import sympy
 
 from mathics.builtin.numbers.constants import mp_convert_constant
 from mathics.core.atoms import COMPARE_PREC, Number, String
-from mathics.core.atoms.numerics import is_inexact
 from mathics.core.attributes import (
     A_FLAT,
     A_NUMERIC_FUNCTION,
@@ -23,13 +22,12 @@ from mathics.core.convert.expression import to_numeric_args
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.expression_predefined import MATHICS3_INFINITY, MATHICS3_NEG_INFINITY
-from mathics.core.number import dps
+from mathics.core.number import dps, is_inexact
 from mathics.core.symbols import Symbol, SymbolFalse, SymbolList, SymbolTrue
 from mathics.core.systemsymbols import (
     SymbolAnd,
     SymbolDirectedInfinity,
     SymbolEqual,
-    SymbolExactNumberQ,
     SymbolGreater,
     SymbolGreaterEqual,
     SymbolInequality,
@@ -71,10 +69,7 @@ class _InequalityOperator(InfixOperator, ABC):
         caller can compare the returned tuple or list.
         """
         element_sequence = elements.get_sequence()
-        all_numeric = all(
-            element.is_numeric(evaluation) and is_inexact(element)
-            for element in element_sequence
-        )
+        all_numeric = all(is_inexact(element) for element in element_sequence)
 
         if all_numeric and any(
             not isinstance(item, Number) for item in element_sequence
@@ -109,7 +104,8 @@ class _ComparisonOperator(_InequalityOperator, ABC):
         # FIXME: perhaps in the future we'll be able to go more directly from self,
         # (e.g., mathics.builtin.testing_expressions.equality_inequality.Less)
         # to its corresponding Symbol name. For now, though we have to go through its name.
-        wanted = OPERATOR_TO_ARGUMENT_MAP[Symbol(self.get_name())]
+        op_name = self.get_name()
+        wanted = OPERATOR_TO_ARGUMENT_MAP[Symbol(op_name)]
         if isinstance(elements[-1], String):
             return None
         for i in range(len(elements) - 1):
@@ -117,7 +113,7 @@ class _ComparisonOperator(_InequalityOperator, ABC):
             if isinstance(x, String):
                 return None
             y = elements[i + 1]
-            c = do_cmp(x, y)
+            c = do_cmp(x, y, evaluation, op_name)
             if c is None:
                 return
             elif c not in wanted:
@@ -251,11 +247,11 @@ class _EqualityOperator(_InequalityOperator, ABC):
         n = len(elements_sequence)
         if n <= 1:
             return SymbolTrue
-        is_exact_vals = [
-            Expression(SymbolExactNumberQ, arg).evaluate(evaluation)
-            for arg in elements_sequence
-        ]
-        if not all(val is SymbolTrue for val in is_exact_vals):
+        # The test of ExactNumberQ, made directly: building and evaluating
+        # ExactNumberQ[arg] cost more than the comparison itself.
+        if not all(
+            isinstance(arg, Number) and not arg.is_inexact for arg in elements_sequence
+        ):
             return self.eval_other(elements, evaluation)
         args = self.numerify_args(elements, evaluation)
         for x, y in self.get_pairs(args):
@@ -840,7 +836,7 @@ class SameQ(_ComparisonOperator):
 
     summary_text = "literal symbolic identity"
 
-    def eval_list(self, elements, evaluation: Evaluation):
+    def eval(self, elements, evaluation: Evaluation):
         "%(name)s[elements___]"
         elements_sequence = elements.get_sequence()
         if len(elements_sequence) <= 1:
@@ -976,7 +972,7 @@ class UnsameQ(_ComparisonOperator):
 
     summary_text = "not literal symbolic identity"
 
-    def eval_list(self, elements, evaluation: Evaluation):
+    def eval(self, elements, evaluation: Evaluation):
         "%(name)s[elements___]"
         elements_sequence = elements.get_sequence()
         if len(elements_sequence) <= 1:

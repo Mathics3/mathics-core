@@ -1176,7 +1176,13 @@ class Riffle(Builtin):
         if sep.has_form(SymbolList, None):
             result = riffle_lists(list.elements, sep.elements)
         else:
-            result = riffle_lists(list.elements, [sep])
+            # A non-list separator goes only between elements, never
+            # after the last one: Riffle[{a}, x] is {a}.
+            result = []
+            for i, element in enumerate(list.elements):
+                if i > 0:
+                    result.append(sep)
+                result.append(element)
 
         return list.restructure("List", result, evaluation, deps=(list, sep))
 
@@ -1319,6 +1325,9 @@ class SplitBy(Builtin):
 
     >> SplitBy[{1, 2, 1, 1.2}, {Round, Identity}]
      = {{{1}}, {{2}}, {{1}, {1.2}}}
+
+    >> SplitBy[{}, Round]
+     = {}
     """
 
     rules = {
@@ -1337,6 +1346,8 @@ class SplitBy(Builtin):
             return
 
         plist = [t for t in mlist.elements]
+        if not plist:
+            return ListExpression()
 
         result = [[plist[0]]]
         prev = Expression(func, plist[0]).evaluate(evaluation)

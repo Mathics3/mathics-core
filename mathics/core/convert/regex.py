@@ -1,10 +1,10 @@
 """
-Convert expressions to Python regular expressions
+Convert expressions to Python regular expressions.
 """
 
 import re
 from binascii import hexlify
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from mathics.core.atoms import String
 from mathics.core.expression import Expression
@@ -76,8 +76,8 @@ def to_regex(
     q=_regex_longest,
     groups=None,
     abbreviated_patterns=False,
-    show_message: Optional[Callable] = None,
-) -> Optional[str]:
+    show_message: Callable | None = None,
+) -> str | None:
     """
     Convert an expression into a Python regular expression and return that.
     None is returned if there is an error of some sort.
@@ -102,15 +102,15 @@ def to_regex_internal(
     q,
     groups,
     abbreviated_patterns,
-    show_message: Optional[Callable] = None,
-) -> Optional[str]:
+    show_message: Callable | None = None,
+) -> str | None:
     """
     Internal recursive routine to for to_regex_internal.
     From to_regex,  values have been initialized.
     (None, "") is returned if there is an error of some sort.
     """
 
-    def recurse(x: Expression, quantifiers=q) -> Optional[str]:
+    def recurse(x: Expression, quantifiers=q) -> str | None:
         """
         Shortened way to call to_regexp_internal -
         only the expr and quantifiers change here.
@@ -196,10 +196,13 @@ def to_regex_internal(
         if element is not None:
             return f"[{re.escape(element)}]"
     if expr.has_form(SymbolStringExpression, None):
-        elements = [recurse(element) for element in expr.elements]
-        if None in elements:
-            return None  # invalid regex
-        return "".join(element for element in elements)
+        string_expression_parts: list[str] = []
+        for element in expr.elements:
+            string_expression_part = recurse(element)
+            if string_expression_part is None:
+                return None  # invalid regex
+            string_expression_parts.append(string_expression_part)
+        return "".join(string_expression_parts)
     if expr.has_form(SymbolRepeated, 1):
         element = recurse(expr.elements[0])
         if element is None:
@@ -211,11 +214,13 @@ def to_regex_internal(
             return None  # invalid regex
         return f"({element})" + q["*"]
     if expr.has_form(SymbolAlternatives, None):
-        elements = [recurse(element) for element in expr.elements]
-        if all(element is not None for element in elements):
-            return "|".join(elements)
-        else:
-            return None  # invalid regex
+        alternative_parts: list[str] = []
+        for element in expr.elements:
+            alternative_part = recurse(element)
+            if alternative_part is None:
+                return None  # invalid regex
+            alternative_parts.append(alternative_part)
+        return "|".join(alternative_parts)
     if expr.has_form(SymbolShortest, 1):
         return recurse(expr.elements[0], quantifiers=_regex_shortest)
     if expr.has_form(SymbolLongest, 1):

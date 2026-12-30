@@ -8,6 +8,7 @@ SympyFunction, MPMathFunction, etc.
 
 import importlib
 import importlib.util
+import math
 import re
 import sys
 from abc import ABC
@@ -42,15 +43,15 @@ import mathics.core.parser.operators
 import mathics.eval.tracing as tracing
 from mathics.core.atoms import (
     Integer,
-    Integer0,
     Integer1,
     IntegerM1,
     MachineReal,
     Number,
     PrecisionReal,
+    Rational,
     String,
 )
-from mathics.core.atoms.numerics import is_inexact, min_prec
+from mathics.core.atoms.numerics import extended_float
 from mathics.core.attributes import (
     A_HOLD_ALL,
     A_LISTABLE,
@@ -68,13 +69,19 @@ from mathics.core.exceptions import MessageException
 from mathics.core.expression import Expression
 from mathics.core.interrupt import BreakInterrupt, ContinueInterrupt, ReturnInterrupt
 from mathics.core.list import ListExpression
-from mathics.core.number import PrecisionValueError, dps, get_closest_precision
+from mathics.core.number import (
+    EXTENDED_DIGITS,
+    PrecisionValueError,
+    dps,
+    get_closest_precision,
+    is_inexact,
+    min_prec,
+)
 from mathics.core.parser.operators import OPERATOR_DATA
 from mathics.core.parser.util import PyMathicsDefinitions, SystemDefinitions
 from mathics.core.pattern import BasePattern
 from mathics.core.rules import BaseRule, FunctionApplyRule, RewriteRule
 from mathics.core.symbols import (
-    Atom,
     BaseElement,
     BooleanType,
     Symbol,
@@ -88,10 +95,9 @@ from mathics.core.symbols import (
     strip_context,
 )
 from mathics.core.systemsymbols import (
-    SymbolComplexInfinity,
     SymbolDefault,
     SymbolDirectedInfinity,
-    SymbolInfinity,
+    SymbolIndeterminate,
     SymbolLessEqual,
     SymbolMessageName,
     SymbolRange,
@@ -100,6 +106,7 @@ from mathics.core.systemsymbols import (
 )
 from mathics.eval.arithmetic import eval_mpmath_function
 from mathics.eval.numbers.numbers import cancel
+from mathics.eval.numeric import covers_point, eval_mpmath_function_by_condition
 from mathics.eval.numerify import numerify
 from mathics.eval.scoping import dynamic_scoping
 from mathics.eval.sympy import eval_sympy
@@ -218,6 +225,7 @@ class Builtin:
     name: Optional[str] = None
     options: dict[str, Any] = {}
     rules: dict[str, Any] = {}
+    summary_text = ""
 
     def __getnewargs_ex__(self):
         return tuple(), {
@@ -422,6 +430,13 @@ class Builtin:
             if pattern is not None:
                 defaults.append(RewriteRule(pattern, value))
 
+        # Options[f] lists options in the order they are stored, so keep the
+        # options of a Builtin sorted by name (in place: the option checker
+        # above holds this dict).
+        sorted_options = sorted(options.items())
+        options.clear()
+        options.update(sorted_options)
+
         definition = Definition(
             name=name,
             rules=tuple(rules),
@@ -457,14 +472,13 @@ class Builtin:
         "%(name)s[invalid___]"
 
         name = self.get_name(short=True)
-        if isinstance(invalid, Atom) or invalid.head in (
-            SymbolComplexInfinity,
-            SymbolDirectedInfinity,
-            SymbolInfinity,
-        ):
-            got_arg_count = 1
-        else:
+        # ``invalid___`` binds to Sequence[...] when there are zero or
+        # several arguments, and to the argument itself when there is
+        # exactly one, whatever that argument is (f[a, b], {a, b}, ...).
+        if invalid.has_form(SymbolSequence, None):
             got_arg_count = len(invalid.elements)
+        else:
+            got_arg_count = 1
 
         if isinstance(self.expected_args, (tuple, range)):
             if got_arg_count in self.expected_args:
@@ -756,7 +770,9 @@ class SympyFunction(SympyObject):
             result = self.get_mpmath_function() if have_mpmath else sympy_fn()
             return MachineReal(result)
         else:
-            return PrecisionReal(sympy_fn.n(d))
+            return PrecisionReal(
+                sympy_fn.n(d), None, extended_float(sympy_fn.n(EXTENDED_DIGITS), d)
+            )
 
     def get_sympy_function(self, _elements=None) -> Optional[Callable]:
         if self.sympy_name:
@@ -778,9 +794,12 @@ class SympyFunction(SympyObject):
                     return tracing.run_sympy(sympy_function, *sympy_args)
             elif exc := kwargs.get("raise_on_error", None):
                 raise exc(f"{self.get_name()}.sympy_name is {repr(self.sympy_name)}")
-        except TypeError as oops:
+        except (AttributeError, TypeError, ValueError) as oops:
+            # SymPy rejects arguments it has no meaning for, such as
+            # asin(true) (AttributeError) or bernoulli(-2.5) (ValueError).
+            # The expression then has no SymPy form and stays unevaluated.
             if exc := kwargs.get("raise_on_error", None):
-                raise exc(f"TypeError: {oops}")
+                raise exc(f"{type(oops).__name__}: {oops}")
 
     def from_sympy(self, elements: Tuple[BaseElement, ...]) -> Expression:
         return Expression(Symbol(self.get_name()), *elements)
@@ -804,10 +823,40 @@ class MPMathFunction(SympyFunction):
     mpmath_name: Optional[str] = None
     nargs = {1}
 
+    # As in WMA, a result can get its precision from the condition number.
+    # Then, given the arguments and the value as mpmath numbers, this
+    # returns for each argument the factor ``Abs[x D[f, x] / f]`` by which
+    # its relative error is multiplied in the result. The factors stay
+    # mpmath numbers: as floats, a tiny one like that of Tanh[10.`20^6]
+    # would become 0.
+    condition_numbers: Optional[Callable[..., tuple[mpmath.mpf, ...]]] = None
+    # When no digit is left: a function with poles, like Tan, gives
+    # ComplexInfinity, and one bounded by value_bound, like Sin, an error
+    # no larger than the bound.
+    has_poles: bool = False
+    value_bound: Optional[float] = None
+    # Real points where, as in WMA, an inexact argument whose error covers
+    # one of them gives Indeterminate, like ArcTanh at 1.
+    indeterminate_at: tuple[int, ...] = ()
+    # As in WMA, a complex value at real arguments, like ArcSin[2.`20], gets
+    # an error for each part. Power does not follow that rule in WMA: see
+    # eval_Power_by_parts for a negative base to a rational power.
+    complex_values: bool = True
+
     def get_mpmath_function(self, args):
         if self.mpmath_name is None or len(args) not in self.nargs:
             return None
         return getattr(mpmath, self.mpmath_name)
+
+    def special_point_value(self, args: Sequence[Number]) -> Optional[BaseElement]:
+        """
+        The value at numbers, not all exact, where f has no value of its
+        own, or None: Indeterminate where the error of the argument covers
+        one of ``indeterminate_at``.
+        """
+        if len(args) == 1 and covers_point(args[0], self.indeterminate_at):
+            return SymbolIndeterminate
+        return None
 
     def eval(self, z, evaluation: Evaluation):
         "%(name)s[z__]"
@@ -834,7 +883,23 @@ class MPMathFunction(SympyFunction):
         if mpmath_function is None:
             return
 
-        if any(arg.is_machine_precision() for arg in args):
+        special = self.special_point_value(args)
+        if special is not None:
+            return special
+
+        if self.condition_numbers is not None:
+            result = eval_mpmath_function_by_condition(
+                mpmath_function,
+                self.condition_numbers,
+                *args,
+                has_poles=self.has_poles,
+                bound=self.value_bound,
+                complex_values=self.complex_values,
+            )
+            if result is not None:
+                return result
+
+        if any(arg.is_machine_precision for arg in args):
             prec = None
         else:
             prec = min_prec(*args)
@@ -1178,13 +1243,15 @@ class IterationFunction(Builtin, ABC):
         else:
             imax = imax.evaluate(evaluation)
             imax = numerify(imax, evaluation)
-            if isinstance(imax, Number):
-                imax = imax.round()
-            py_max = imax.get_float_value()
-            if py_max is None:
+            # A bound that is not a real number, such as a symbol, f[x] or
+            # Infinity, is not iterated over.
+            py_max = imax.get_float_value() if isinstance(imax, Number) else None
+            if py_max is None or not math.isfinite(py_max):
                 if self.throw_iterb:
                     evaluation.message(self.get_name(), "iterb")
                 return
+            # The count is the integer part of the bound: {2.6} iterates twice.
+            py_max = math.floor(py_max)
 
             index = 0
             try:
@@ -1203,7 +1270,14 @@ class IterationFunction(Builtin, ABC):
     def eval_iter(self, expr, i, imin, imax, di, evaluation):
         "%(name)s[expr_, {i_Symbol, imin_, imax_, di_}]"
 
-        if isinstance(self, SympyFunction) and di.int_value == 1:
+        imin = imin.evaluate(evaluation)
+        imax = imax.evaluate(evaluation)
+        # With integer bounds the terms are just evaluated and combined below, as
+        # in Table; SymPy is needed only for symbolic bounds. Going through SymPy
+        # (summand and result converted there and back, then Together) costs far
+        # more than the sum itself when the terms are large symbolic expressions.
+        integer_bounds = isinstance(imin, Integer) and isinstance(imax, Integer)
+        if isinstance(self, SympyFunction) and di.int_value == 1 and not integer_bounds:
             whole_expr = to_expression(
                 self.get_name(), expr, ListExpression(i, imin, imax)
             )
@@ -1220,9 +1294,9 @@ class IterationFunction(Builtin, ABC):
                 return result
             return
 
-        index = Integer0
-        imin = imin.evaluate(evaluation)
-        imax = imax.evaluate(evaluation)
+        # The number of steps taken so far, kept in Python: evaluating
+        # Plus[index, 1] on each step costs more than the step test.
+        index = 0
         di = di.evaluate(evaluation)
 
         # (imax - imin) / di
@@ -1234,14 +1308,37 @@ class IterationFunction(Builtin, ABC):
                 Expression(SymbolPower, di, IntegerM1),
             ),
         ).evaluate(evaluation)
+        # An infinite range never ends; only Do may run it, until Break[].
+        if normalised_range.has_form(SymbolDirectedInfinity, 1) and not (
+            self.allow_loopcontrol
+        ):
+            if self.throw_iterb:
+                evaluation.message(self.get_name(), "iterb")
+            return
+
+        # With an integer start and step and an exact number of steps, the
+        # step test and the value of the variable are computed in Python:
+        # evaluating LessEqual, Times and Plus on every step costs more than
+        # a small loop body.
+        exact_steps = (
+            isinstance(imin, Integer)
+            and isinstance(di, Integer)
+            and isinstance(normalised_range, (Integer, Rational))
+        )
+        if exact_steps:
+            py_imin, py_di = imin.value, di.value
+            py_range = normalised_range.value
 
         result = []
         last_head = None
         is_uniform = True
         while True:
-            cont = Expression(SymbolLessEqual, index, normalised_range).evaluate(
-                evaluation
-            )
+            if exact_steps:
+                cont = SymbolTrue if index <= py_range else SymbolFalse
+            else:
+                cont = Expression(
+                    SymbolLessEqual, Integer(index), normalised_range
+                ).evaluate(evaluation)
             if cont is SymbolFalse:
                 break
             if cont is not SymbolTrue:
@@ -1255,11 +1352,17 @@ class IterationFunction(Builtin, ABC):
                     expr.evaluate,
                     {
                         i.name: (
-                            Expression(
-                                SymbolPlus, imin, Expression(SymbolTimes, di, index)
-                            ).evaluate(evaluation)
-                            if index.value > 0
-                            else imin
+                            Integer(py_imin + py_di * index)
+                            if exact_steps
+                            else (
+                                Expression(
+                                    SymbolPlus,
+                                    imin,
+                                    Expression(SymbolTimes, di, Integer(index)),
+                                ).evaluate(evaluation)
+                                if index > 0
+                                else imin
+                            )
                         )
                     },
                     evaluation,
@@ -1284,7 +1387,7 @@ class IterationFunction(Builtin, ABC):
                     return e.expr
                 else:
                     raise
-            index = Expression(SymbolPlus, index, Integer1).evaluate(evaluation)
+            index += 1
         return self.get_result(result, is_uniform=is_uniform)
 
     def eval_list(self, expr, i, items, evaluation):

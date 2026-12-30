@@ -31,6 +31,7 @@ from mathics.core.element import BaseElement, ImmutableValueMixin
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
+from mathics.core.number import is_numeric
 from mathics.core.symbols import Symbol
 from mathics.core.systemsymbols import (
     SymbolAborted,
@@ -663,7 +664,7 @@ class DateObject(_DateFormat, ImmutableValueMixin):
             timezone = Real(-time.timezone / 3600.0)
         else:
             timezone = options["System`TimeZone"].evaluate(evaluation)
-            if not timezone.is_numeric(evaluation):
+            if not is_numeric(timezone, evaluation):
                 evaluation.message("DateObject", "notz", timezone)
 
         # TODO: if tz != timezone, shift the datetime list.
@@ -980,7 +981,8 @@ class DateString(_DateFormat):
                         tmp = tmp.split(" ")
                         tmp = " ".join([s.lstrip("0") for s in tmp[:-1]] + [tmp[-1]])
                     else:
-                        tmp = " ".join([s.lstrip("0") for s in tmp.split(" ")])
+                        # Keep one "0" when the value is zero, e.g. minute "00".
+                        tmp = " ".join([s.lstrip("0") or s[:1] for s in tmp.split(" ")])
             else:
                 tmp = str(p)
 

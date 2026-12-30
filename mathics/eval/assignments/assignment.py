@@ -9,25 +9,25 @@ Evaluation routines for `Set`, `SetDelayed`, and Builtin functions
 found in module `mathics.builtin.assignments.assignment`.
 """
 
-from functools import reduce
 from typing import Final, Optional
 
 from mathics.core.assignment import (
-    get_symbol_list,
     is_protected,
+    nvalue_pattern_from_wma,
     rejected_because_protected,
     unwrap_lhs,
 )
-from mathics.core.atoms import Integer, Integer1, get_int_value
-from mathics.core.attributes import A_LOCKED, attribute_string_to_number
+from mathics.core.atoms import Integer, Integer1, Rational, Real
 from mathics.core.definitions import BOX_FORMS
 from mathics.core.element import BaseElement, EvalMixin
 from mathics.core.evaluation import (
     MAX_RECURSION_DEPTH,
+    MIN_RECURSION_LIMIT,
     Evaluation,
     set_python_recursion_limit,
 )
 from mathics.core.expression import Expression
+from mathics.core.number import get_int_value
 from mathics.core.rules import RewriteRule
 from mathics.core.symbols import (
     Atom,
@@ -45,6 +45,7 @@ from mathics.core.systemsymbols import (
     SymbolCondition,
     SymbolDefault,
     SymbolDirectedInfinity,
+    SymbolHold,
     SymbolHoldPattern,
     SymbolMachinePrecision,
     SymbolMakeBoxes,
@@ -157,94 +158,6 @@ def eval_assign(
         )
     except AssignmentException:
         return False
-
-
-def eval_assign_attributes(
-    op_name: str,
-    lhs: BaseElement,
-    lhs_unwrapped: BaseElement,
-    rhs: BaseElement,
-    evaluation: Evaluation,
-    target_symbol_names: list[str],
-    upset: bool,
-) -> bool:
-    """
-    Process the case where lhs is of the form
-    `Attribute[symbol]`
-
-    Parameters
-    ----------
-    op_name : str
-        The built-in assignment operator name.
-    lhs : BaseElement
-        The pattern of the rule to be assigned.
-    lhs_unwrapped : BaseElement
-        The head of the expression after BLANK_PATTERN_HEADS
-        expressions have been are removed by unwrapping.
-    rhs : BaseElement
-        the expression representing the replacement.
-    evaluation : Evaluation
-        DESCRIPTION.
-    target_symbol_names : list[str]
-        the list of symbol names to be associated with the rule.
-    upset : bool
-        `True` if the rule is an Up value.
-
-    Raises
-    ------
-    AssignmentException
-
-    Returns
-    -------
-    bool
-        True if the assignment was successful.
-
-    """
-    # UpSet and Target_symbol_nameset for this symbol are handled in
-    # the standard way. The same if the expression is wrapped:
-    if lhs.get_head() is not lhs_unwrapped:
-        return eval_assign_store_rules_by_tag(
-            op_name, lhs, lhs_unwrapped, rhs, evaluation
-        )
-
-    name = lhs_unwrapped.get_head_name()
-    if len(lhs.elements) != 1:
-        evaluation.message_args(name, len(lhs.elements), 1)
-        raise AssignmentException(lhs, rhs)
-
-    target_symbol = unwrap_expression(lhs.elements[0])
-    tag = target_symbol.get_symbol_definition_name()
-    if not tag:
-        evaluation.message(op_name, "sym", lhs.elements[0], 1)
-        raise AssignmentException(lhs, rhs)
-    if target_symbol_names is not None and target_symbol_names != [tag]:
-        evaluation.message(op_name, "tag", Symbol(name), Symbol(tag))
-        raise AssignmentException(lhs, rhs)
-    attributes_list = get_symbol_list(
-        rhs, lambda item: evaluation.message(op_name, "sym", item, 1)
-    )
-    if attributes_list is None:
-        raise AssignmentException(lhs, rhs)
-    if A_LOCKED & evaluation.definitions.get_attributes(tag):
-        evaluation.message(op_name, "locked", Symbol(tag))
-        raise AssignmentException(lhs, rhs)
-
-    def reduce_attributes_from_list(x_att: int, y_att: str) -> int:
-        try:
-            return x_att | attribute_string_to_number[y_att]
-        except KeyError:
-            evaluation.message("SetAttributes", "unknowattr", y_att)
-            return x_att
-
-    attributes = reduce(
-        reduce_attributes_from_list,
-        attributes_list,
-        0,
-    )
-
-    evaluation.definitions.set_attributes(tag, attributes)
-
-    return True
 
 
 def eval_assign_boxforms(
@@ -494,6 +407,22 @@ def eval_assign_definition_values(
     if rules is None:
         evaluation.message(op_name, "vrule", lhs, rhs)
         raise AssignmentException(lhs, None)
+    # As in WMA, one HoldPattern level around a rule pattern only protects it
+    # from evaluation and is not part of the stored pattern. Otherwise a later
+    # `f[1] = ...` would not replace the rule from `DownValues[f] = {HoldPattern[f[1]] :> ...}`.
+    rules = [
+        (
+            RewriteRule(rule.pattern.expr.elements[0], rule.replace)
+            if rule.pattern.expr.has_form(SymbolHoldPattern, 1)
+            else rule
+        )
+        for rule in rules
+    ]
+    if lhs_name == "System`NValues":
+        rules = [
+            RewriteRule(nvalue_pattern_from_wma(rule.pattern.expr), rule.replace)
+            for rule in rules
+        ]
     evaluation.definitions.set_values(tag, lhs_name, rules)
     return True
 
@@ -565,11 +494,15 @@ def eval_assign_format(
         ]
     lhs = lhs.elements[0]
     lhs_unwrapped = unwrap_expression(lhs)
-    lhs_unwrapped = (
-        lhs_unwrapped.get_head()
-        if not isinstance(lhs_unwrapped, Symbol)
-        else lhs_unwrapped
-    )
+    # For a named pattern or a blank, as in Format[t_h] or Format[_h],
+    # keep the pattern: the tag is h, which is found inside it below.
+    # Otherwise, the tag is the head, as in Format[h[x_]].
+    if not (
+        isinstance(lhs_unwrapped, Symbol)
+        or lhs_unwrapped.has_form(SymbolPattern, 2)
+        or lhs_unwrapped.get_head() in BLANK_PATTERN_HEADS
+    ):
+        lhs_unwrapped = lhs_unwrapped.get_head()
     target_symbol_names = collect_lhs_names_and_upset_dont_allow_custom(
         target_symbol_names, upset, op_name, lhs, lhs_unwrapped, evaluation
     )
@@ -788,7 +721,7 @@ def eval_assign_minprecision(
     rhs_int_value = get_int_value(rhs)
     # $MinPrecision = Infinity is not allowed
     if rhs_int_value is not None and rhs_int_value >= 0:
-        max_prec = evaluation.definitions.get_config_value("$MaxPrecision")
+        max_prec = evaluation.definitions.get_config_value("System`$MaxPrecision")
         if max_prec is not None and max_prec < rhs_int_value:
             evaluation.message("$MinPrecision", "preccon", SymbolMinPrecision)
             raise AssignmentException(lhs, None)
@@ -832,13 +765,32 @@ def eval_assign_maxprecision(
     if rhs.has_form(SymbolDirectedInfinity, 1) and get_int_value(rhs.elements[0]) == 1:
         return False
     if (rhs_int_value := get_int_value(rhs)) is not None and rhs_int_value > 0:
-        min_prec = evaluation.definitions.get_config_value("$MinPrecision")
+        min_prec = evaluation.definitions.get_config_value("System`$MinPrecision")
         if min_prec is not None and rhs_int_value < min_prec:
             evaluation.message("$MaxPrecision", "preccon", SymbolMaxPrecision)
             raise AssignmentException(lhs, None)
         return False
 
     evaluation.message(lhs_name, "precset", lhs, rhs)
+    raise AssignmentException(lhs, None)
+
+
+def eval_assign_max_extra_precision(
+    op_name: str,
+    lhs: BaseElement,
+    rhs: BaseElement,
+    evaluation: Evaluation,
+) -> bool:
+    """
+    Implement the assignment to the `$MaxExtraPrecision` symbol, which
+    must be a non-negative number or Infinity.
+    """
+    if rhs.has_form(SymbolDirectedInfinity, 1) and get_int_value(rhs.elements[0]) == 1:
+        return False
+    if isinstance(rhs, (Integer, Rational, Real)) and rhs.value >= 0:
+        return False
+
+    evaluation.message(lhs.get_name(), "precset", lhs, rhs)
     raise AssignmentException(lhs, None)
 
 
@@ -1103,6 +1055,7 @@ def eval_assign_n(
         lhs = Expression(SymbolN, lhs.elements[0], nprec)
     else:
         nprec = lhs.elements[1]
+        lhs = nvalue_pattern_from_wma(lhs)
 
     lhs_unwrapped = unwrap_expression(lhs.elements[0])
 
@@ -1177,7 +1130,13 @@ def eval_assign_part(
         evaluation.message(op_name, "noval", lhs_symbol)
         return False
     indices = lhs.elements[1:]
-    return eval_Part([rule], indices, evaluation, rhs)
+    # The value is changed in place, inside a holder so that the value
+    # itself can be replaced too: l[[0]] = f turns the List l into f[...].
+    holder = Expression(SymbolHold, rule)
+    result = eval_Part([holder], [Integer1, *indices], evaluation, rhs)
+    if holder.elements[0] is not rule:
+        defs.set_ownvalue(lhs_name, holder.elements[0])
+    return result
 
 
 def eval_assign_random_state(
@@ -1237,7 +1196,9 @@ def eval_assign_recursion_limit(
     Set ownvalue for the $RecursionLimit symbol.
     """
     rhs_int_value = get_int_value(rhs)
-    if rhs_int_value is None or not (20 <= rhs_int_value <= MAX_RECURSION_DEPTH):
+    if rhs_int_value is None or not (
+        MIN_RECURSION_LIMIT <= rhs_int_value <= MAX_RECURSION_DEPTH
+    ):
         evaluation.message("$RecursionLimit", "limset", rhs)
         raise AssignmentException(lhs, None)
     try:
@@ -1391,7 +1352,7 @@ def find_value_role_symbol_name(
         evaluation.message(lhs_name, "value_role", Symbol(lhs_name), Symbol(value_role))
         raise AssignmentException(lhs, None)
     if is_protected(value_role, evaluation.definitions):
-        evaluation.message(lhs, "wrsym", Symbol(value_role))
+        evaluation.message(lhs_name, "wrsym", Symbol(value_role))
         raise AssignmentException(lhs, None)
     return value_role
 
@@ -1723,7 +1684,6 @@ def collect_lhs_names_and_upset_dont_allow_custom(
 
 # Below is a mapping from Symbol name (as a string) into an assignment eval function.
 ASSIGNMENT_FUNCTION_MAP = {
-    "System`Attributes": eval_assign_attributes,
     "System`Default": eval_assign_default,
     "System`DefaultValues": eval_assign_definition_values,
     "System`DownValues": eval_assign_definition_values,
@@ -1750,6 +1710,7 @@ EVAL_ASSIGN_SPECIAL_SYMBOLS = {
     "System`$HistoryLength": eval_assign_line_number_and_history_length,
     "System`$IterationLimit": eval_assign_iteration_limit,
     "System`$Line": eval_assign_line_number_and_history_length,
+    "System`$MaxExtraPrecision": eval_assign_max_extra_precision,
     "System`$MaxPrecision": eval_assign_maxprecision,
     "System`$MinPrecision": eval_assign_minprecision,
     "System`$ModuleNumber": eval_assign_module_number,

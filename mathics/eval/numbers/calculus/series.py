@@ -3,14 +3,15 @@
 Implementation of Series handling functions.
 """
 from mathics.core.atoms import Integer, Integer0, Rational
-from mathics.core.atoms.numerics import is_zero
+from mathics.core.atoms.numerics import IntegerM1
 from mathics.core.convert.expression import to_mathics_list
 from mathics.core.element import BaseElement
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
+from mathics.core.number import is_zero
 from mathics.core.rules import BasePattern
-from mathics.core.symbols import Atom, Symbol, SymbolPlus, SymbolPower, SymbolTimes
+from mathics.core.symbols import Atom, SymbolPlus, SymbolPower, SymbolTimes
 from mathics.core.systemsymbols import (
     SymbolComplexInfinity,
     SymbolD,
@@ -18,11 +19,8 @@ from mathics.core.systemsymbols import (
     SymbolFactorial,
     SymbolIndeterminate,
     SymbolInfinity,
+    SymbolSeriesData,
 )
-
-IntegerMinusOne = Integer(-1)
-SymbolSeries = Symbol("Series")
-SymbolSeriesData = Symbol("SeriesData")
 
 
 def same_monomial(expr, x, x0):
@@ -226,7 +224,7 @@ def series_times_series(series1, series2):
 
 def _series_times_rational_power(series, num_power, den_power):
     """
-    Tries to reduce the producto of a series with a power of the basic monomial
+    Tries to reduce the product of a series with a power of the basic monomial
     to a single series. None if it is not possible
     """
     data, nmin, nmax, den = series
@@ -247,7 +245,7 @@ def _series_times_rational_power(series, num_power, den_power):
 def reduce_series_trailing_zeros(series):
     """
     Reduce the series representation to start with a non-zero
-    coefficient, and to remove coefficients of order larger that
+    coefficient, and to remove coefficients of order larger than
     nmax
     """
     data, nmin, nmax, den = series
@@ -277,7 +275,7 @@ def reduce_series(series):
             if den < factor:
                 break
             if den % factor == 0:
-                yield (factor)
+                yield factor
 
     def reduce_dataseries(series, factor):
         data, nmin, nmax, den = series
@@ -374,7 +372,7 @@ def build_series(
     # - Use definitions of Series for builtin functions
     # - Asymptotic series
     x_name = x.get_name()
-    vars = {
+    variables = {
         x_name: x0,
     }
     x_pattern = BasePattern.create(x, evaluation=evaluation)
@@ -383,15 +381,15 @@ def build_series(
         # print(x, " not in ", f)
         return f
 
-    data = [f.replace_vars(vars)]
+    data = [f.replace_vars(variables)]
     df = f
     for i in range(n.int_value):
         df = Expression(SymbolD, df, x).evaluate(evaluation)
-        newcoeff = df.replace_vars(vars).evaluate(evaluation)
+        newcoeff = df.replace_vars(variables).evaluate(evaluation)
         factorial = Expression(SymbolFactorial, Integer(i + 1))
         newcoeff = Expression(
             SymbolTimes,
-            Expression(SymbolPower, factorial, IntegerMinusOne),
+            Expression(SymbolPower, factorial, IntegerM1),
             newcoeff,
         ).evaluate(evaluation)
         if newcoeff in (
@@ -447,8 +445,7 @@ def series_derivative(series, x, x0, y, evaluation):
                     den,
                 )
             )
-        else:
-            return None
+        return None
     nmax = nmax - den
     trailings0 = [Integer0 for k in range(den)]
     if nmin != 0:

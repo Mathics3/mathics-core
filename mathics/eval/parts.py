@@ -6,7 +6,7 @@ Evaluation methods for accessing and manipulating elements in nested lists / exp
 
 from typing import List, Optional, Tuple
 
-from mathics.core.atoms import Integer, get_int_value
+from mathics.core.atoms import Integer
 from mathics.core.convert.expression import make_expression
 from mathics.core.element import BaseElement, BoxElementMixin
 from mathics.core.exceptions import (
@@ -17,6 +17,7 @@ from mathics.core.exceptions import (
 from mathics.core.expression import Expression
 from mathics.core.expression_predefined import MATHICS3_INFINITY
 from mathics.core.list import ListExpression
+from mathics.core.number import get_int_value
 from mathics.core.symbols import Atom, Symbol, SymbolList
 from mathics.core.systemsymbols import SymbolNothing
 from mathics.eval.patterns import Matcher
@@ -184,7 +185,16 @@ def walk_levels(
             if new_element is not element:
                 elem_prop = None
 
-        new_expr = make_expression(head, *elements, elements_properties=elem_prop)
+        if (
+            head is expr.head
+            and elem_prop is expr.elements_properties
+            and all(new is old for new, old in zip(elements, expr.elements))
+        ):
+            # Nothing changed below: no need for a copy, as for Position,
+            # whose callback only looks at the levels.
+            new_expr = expr
+        else:
+            new_expr = make_expression(head, *elements, elements_properties=elem_prop)
 
     if is_in_level(current, depth, start, stop):
         if include_pos:

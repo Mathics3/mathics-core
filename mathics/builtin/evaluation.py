@@ -10,7 +10,11 @@ process of evaluation in cases where it is needed.
 from mathics.core.atoms import Integer
 from mathics.core.attributes import A_HOLD_ALL, A_HOLD_ALL_COMPLETE, A_PROTECTED
 from mathics.core.builtin import Builtin, Predefined
-from mathics.core.evaluation import MAX_RECURSION_DEPTH, set_python_recursion_limit
+from mathics.core.evaluation import (
+    MAX_RECURSION_DEPTH,
+    MIN_RECURSION_LIMIT,
+    set_python_recursion_limit,
+)
 
 
 class RecursionLimit(Predefined):
@@ -27,13 +31,13 @@ class RecursionLimit(Predefined):
 
     Calculations terminated by '\$RecursionLimit' return '\$Aborted':
     >> a = a + a
-     : Recursion depth of 200 exceeded.
+     : Recursion depth of 1024 exceeded.
      = $Aborted
     >> $RecursionLimit
-     = 200
+     = 1024
 
     >> $RecursionLimit = x;
-     : Cannot set $RecursionLimit to x; value must be an integer between 20 and 512; use the MATHICS_MAX_RECURSION_DEPTH environment variable to allow higher limits.
+     : Cannot set $RecursionLimit to x; value must be an integer between 20 and 1024; use the MATHICS_MAX_RECURSION_DEPTH environment variable to allow higher limits.
 
     >> $RecursionLimit = 512
      = 512
@@ -43,7 +47,7 @@ class RecursionLimit(Predefined):
     """
 
     name = "$RecursionLimit"
-    value = 200
+    value = 1024
 
     set_python_recursion_limit(value)
 
@@ -55,10 +59,10 @@ class RecursionLimit(Predefined):
         "reclim": "Recursion depth of `1` exceeded.",
         "limset": (
             "Cannot set $RecursionLimit to `1`; "
-            "value must be an integer between 20 and %d; "
+            "value must be an integer between %d and %d; "
             "use the MATHICS_MAX_RECURSION_DEPTH environment variable to allow higher limits."
         )
-        % (MAX_RECURSION_DEPTH),
+        % (MIN_RECURSION_LIMIT, MAX_RECURSION_DEPTH),
     }
 
     rules = {
@@ -211,6 +215,33 @@ class Evaluate(Builtin):
         "Evaluate[x___]": "x",
     }
     summary_text = "evaluate the element, disregarding Hold attributes"
+
+
+class Release(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/Release.html</url>
+
+    <dl>
+      <dt>'Release'[$expr$]
+      <dd>evaluates $expr$. This is an obsolete symbol, superseded by \
+          'Evaluate' and 'ReleaseHold'; it is kept so that old packages \
+          can be read.
+    </dl>
+
+    >> x = 1 + 1; Release[x]
+     = 2
+
+    Old packages use it to build the left-hand side of a definition from \
+    a variable:
+    >> With[{name = h}, Format[Release[name][k_]] := {name, k}]; ToString[h[3]]
+     = {h, 3}
+    #> Clear[x, h]
+    """
+
+    rules = {
+        "Release[x___]": "x",
+    }
+    summary_text = "obsolete form of Evaluate"
 
 
 class Unevaluated(Builtin):

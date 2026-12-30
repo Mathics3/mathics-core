@@ -30,7 +30,7 @@ import pytest
         ),
         (
             "a - 2 (5+ a+ 2 b) + 3 a q",
-            "a + 3 a q - 2 (5 + a + 2 b)",
+            "a - 2 (5 + a + 2 b) + 3 a q",
             "WMA does not distribute in the general case",
         ),
     ],
@@ -71,12 +71,12 @@ def test_exponential(str_expr, str_expected):
         ("a (- 2 a) ( 3 Sqrt[a] q)", "-6 a ^ (5 / 2) q", None),
         (
             "a (5+ a+ 2 b) (3 a q)",
-            "3 a ^ 2 q (5 + a + 2 b)",
+            "3 a ^ 2 (5 + a + 2 b) q",
             "WMA distribute the sign (-)",
         ),
         (
             "a (- 2 (5+ a+ 2 b)) * (3 a q)",
-            "-6 a ^ 2 q (5 + a + 2 b)",
+            "-6 a ^ 2 (5 + a + 2 b) q",
             "WMA do not distribute neither in the general case",
         ),
         (
@@ -415,7 +415,7 @@ def test_complex(str_expr, str_expected, msg):
         ),
         (
             "Sum[x^k*Sum[y^l,{l,0,4}],{k,0,4}]",
-            "1 + x (1 + y + y ^ 2 + y ^ 3 + y ^ 4) + x ^ 2 (1 + y + y ^ 2 + y ^ 3 + y ^ 4) + x ^ 3 (1 + y + y ^ 2 + y ^ 3 + y ^ 4) + x ^ 4 (1 + y + y ^ 2 + y ^ 3 + y ^ 4) + y + y ^ 2 + y ^ 3 + y ^ 4",
+            "1 + y + y ^ 2 + y ^ 3 + y ^ 4 + x (1 + y + y ^ 2 + y ^ 3 + y ^ 4) + x ^ 2 (1 + y + y ^ 2 + y ^ 3 + y ^ 4) + x ^ 3 (1 + y + y ^ 2 + y ^ 3 + y ^ 4) + x ^ 4 (1 + y + y ^ 2 + y ^ 3 + y ^ 4)",
             "Iterated sum",
         ),
     ],
@@ -549,3 +549,57 @@ def test_wrong_number_of_arguments():
         ),
     ]
     check_wrong_number_of_arguments(tests)
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected"),
+    [
+        ("ToString[HoldForm[Times[-1, b, fmtX]], OutputForm]", "-b fmtX"),
+        ("ToString[HoldForm[-b fmtX fmtY], OutputForm]", "-b fmtX fmtY"),
+        ("ToString[Hold[-b fmtX], OutputForm]", "Hold[-b fmtX]"),
+        ("ToString[HoldForm[Times[-1, b, fmtF[1]]], OutputForm]", "-b fmtF[1]"),
+        ("ToString[Unevaluated[-b fmtX], InputForm]", "-b*fmtX"),
+    ],
+)
+def test_format_minus_times_does_not_evaluate_elements(str_expr, str_expected):
+    """Formatting `-b fmtX` must not replace symbols having a value (or
+    evaluate function calls) inside held expressions, which used to
+    happen in the format rule for Minus[Infix[...]]; with a recursive
+    value it also produced an infinite recursion."""
+    check_evaluation(
+        "fmtX = 5; fmtY = {1, 2}; fmtF[n_] := n^2; " + str_expr,
+        f'"{str_expected}"',
+        to_string_expr=False,
+        to_string_expected=False,
+        expected_messages=None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected"),
+    [
+        (
+            "ToString[HoldForm[Star[fmtF[3], fmtG[fmtX]]], OutputForm]",
+            "fmtF[3] ⋆ fmtG[fmtX]",
+        ),
+        (
+            "ToString[HoldForm[DirectedEdge[fmtF[3], fmtX]], OutputForm]",
+            "fmtF[3] → fmtX",
+        ),
+        (
+            "ToString[HoldForm[UndirectedEdge[fmtF[3], fmtX]], OutputForm]",
+            "fmtF[3] ↔ fmtX",
+        ),
+        ("ToString[HoldForm[Star[a, fmtF[3], b]], OutputForm]", "a ⋆ fmtF[3] ⋆ b"),
+    ],
+)
+def test_format_no_meaning_infix_does_not_evaluate_elements(str_expr, str_expected):
+    """Infix operators without meaning must format their operands held. Otherwise
+    formatting Star[Int[...], fmtX] ends up evaluating the integral."""
+    check_evaluation(
+        "fmtX = 5; fmtF[n_] := n^2; " + str_expr,
+        f'"{str_expected}"',
+        to_string_expr=False,
+        to_string_expected=False,
+        expected_messages=None,
+    )

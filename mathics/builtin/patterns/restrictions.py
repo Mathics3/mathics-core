@@ -15,6 +15,7 @@ from mathics.core.keycomparable import (
     PATTERN_SORT_KEY_CONDITIONAL,
     PATTERN_SORT_KEY_PATTERNTEST,
 )
+from mathics.core.number import is_numeric
 from mathics.core.pattern import BasePattern
 from mathics.core.symbols import Atom, Symbol, SymbolPower, SymbolTrue
 from mathics.core.systemsymbols import SymbolCondition
@@ -76,6 +77,9 @@ class Condition(InfixOperator, PatternObject):
 
     def determine_value_role(self, target_symbol: Symbol) -> OptionalType[str]:
         return self.pattern.determine_value_role(target_symbol)
+
+    def may_match(self, expression) -> bool:
+        return self.pattern.may_match(expression)
 
     def match(self, expression: Expression, pattern_context: dict):
         """Match with Condition pattern"""
@@ -236,7 +240,7 @@ class PatternTest(InfixOperator, PatternObject):
         def yield_match(vars_2, rest):
             items = expression.get_sequence()
             for item in items:
-                if not (isinstance(item, Number) or item.is_numeric(evaluation)):
+                if not (isinstance(item, Number) or is_numeric(item, evaluation)):
                     break
             else:
                 yield_func(vars_2, None)

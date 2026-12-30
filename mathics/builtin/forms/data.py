@@ -10,16 +10,16 @@ or <url>:StandardForm:
 which are intended to work over all kinds of data.
 """
 
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from mathics.builtin.box.layout import RowBox, StyleBox, SuperscriptBox
 from mathics.builtin.forms.base import FormBaseClass
-from mathics.core.atoms import Integer, Real, String, get_int_value
+from mathics.core.atoms import Integer, Real, String
 from mathics.core.builtin import Builtin
 from mathics.core.element import BaseElement
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
-from mathics.core.number import dps
+from mathics.core.number import dps, get_int_value
 from mathics.core.symbols import Atom, Symbol, SymbolFalse, SymbolNull, SymbolTrue
 from mathics.core.systemsymbols import (
     SymbolAutomatic,
@@ -50,6 +50,9 @@ class BaseForm(FormBaseClass):
       <dt>'BaseForm'[$expr$, $n$]
       <dd>prints numbers in $expr$ in base $n$.
     </dl>
+
+    'StandardForm' and 'TraditionalForm' display the base as a subscript.
+    'OutputForm' separates the digits and the base with an underscore.
 
     A binary integer:
     >> BaseForm[33, 2]
@@ -141,7 +144,7 @@ class _NumberForm(Builtin):
 
     def check_and_convert_options(self, options: dict, evaluation: Evaluation):
         """
-        Checks options are valid and converts them to python.
+        Checks options are valid and converts them to Python.
         """
         result = {}
         default_options = evaluation.definitions.get_options(self.get_name())
@@ -156,12 +159,12 @@ class _NumberForm(Builtin):
             # If the value is None, try with the default value
             arg = default_options[context_option_name]
             value = method(arg, evaluation)
-            # If fails, handle None in situ.
+            # If it fails, handle None in situ.
             result[option_name] = value
 
         return result
 
-    def check_DigitBlock(self, value, evaluation: Evaluation) -> Optional[list[int]]:
+    def check_DigitBlock(self, value, evaluation: Evaluation) -> list[int] | None:
         """
         Check and convert to Python the DigitBlock option value.
 
@@ -174,23 +177,21 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[list[int]]
             If the specification is valid, a list with
             two elements specifying the size of the blocks
             at the left and right of the decimal separator. `None` otherwise.
 
         """
-        py_value = get_int_value(value)
         if value.sameQ(SymbolInfinity):
             return [0, 0]
-        if py_value is not None and py_value > 0:
+        if (py_value := get_int_value(value)) is not None and py_value > 0:
             return [py_value, py_value]
         if value.has_form(SymbolList, 2):
             nleft, nright = value.elements
-            py_left, py_right = nleft.int_value, nright.int_value
+            py_right = nright.int_value
             if nleft.sameQ(SymbolInfinity):
                 nleft = 0
-            elif py_left is not None and py_left > 0:
+            elif (py_left := get_int_value(nleft)) is not None and py_left > 0:
                 nleft = py_left
             else:
                 nleft = None
@@ -239,7 +240,7 @@ class _NumberForm(Builtin):
         self, value: BaseElement, evaluation: Evaluation
     ) -> Callable[BaseElement, BaseElement]:
         """
-        Function that implement custumozed number formatting.
+        Function that implements customized number formatting.
 
         Parameters
         ----------
@@ -265,7 +266,7 @@ class _NumberForm(Builtin):
 
     def check_NumberMultiplier(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         Character used when two numbers are multiplied. Used in Scientific
         notation.
@@ -279,8 +280,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[str]
-            If the value is valid, the value of the option. `None` otherwise.
+           If the value is valid, the value of the option. `None` otherwise.
 
         """
         result = value.get_string_value()
@@ -290,7 +290,7 @@ class _NumberForm(Builtin):
 
     def check_NumberPoint(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         The decimal separator
 
@@ -303,8 +303,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[str]
-            If the value is valid, the value of the option. `None` otherwise.
+           If the value is valid, the value of the option. `None` otherwise.
 
         """
         result = value.get_string_value()
@@ -314,10 +313,10 @@ class _NumberForm(Builtin):
 
     def check_ExponentStep(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[int]:
+    ) -> int | None:
         """
         The round step for exponents in Scientific notation. This number
-        decides for example if format 10000 as "10x10^3" or "1x10^4"
+        decides, for example, whether to format 10000 as "10x10^3" or "1x10^4"
 
         Parameters
         ----------
@@ -328,8 +327,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[int]
-            If the value is valid, the value of the option. `None` otherwise.
+           If the value is valid, the value of the option. `None` otherwise.
 
         """
         result = value.int_value
@@ -340,7 +338,7 @@ class _NumberForm(Builtin):
 
     def check_SignPadding(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[bool]:
+    ) -> bool | None:
         """
         True if the left padding is used between the sign of the number of
         its magnitude. False otherwise.
@@ -354,7 +352,6 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[bool]
             If the value is valid, the value of the option. `None` otherwise.
 
         """
@@ -365,9 +362,7 @@ class _NumberForm(Builtin):
         evaluation.message(self.get_name(), "opttf", value)
         return None
 
-    def _check_List2str(
-        self, value, msg, evaluation: Evaluation
-    ) -> Optional[list[str]]:
+    def _check_List2str(self, value, msg, evaluation: Evaluation) -> list[str] | None:
         if value.has_form(SymbolList, 2):
             result = [element.get_string_value() for element in value.elements]
             if None not in result:
@@ -377,7 +372,7 @@ class _NumberForm(Builtin):
 
     def check_NumberSigns(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[list[str]]:
+    ) -> list[str] | None:
         """
 
         Parameters
@@ -389,7 +384,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[bool]
+        bool | None
             If the value is valid, the value of the option. `None` otherwise.
 
         """
@@ -398,7 +393,7 @@ class _NumberForm(Builtin):
 
     def check_NumberPadding(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[list[str]]:
+    ) -> list[str] | None:
         """
 
         Parameters
@@ -410,7 +405,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[bool]
+        bool | None
             If the value is valid, the value of the option. `None` otherwise.
 
         """
@@ -419,7 +414,7 @@ class _NumberForm(Builtin):
 
     def check_NumberSeparator(
         self, value: BaseElement, evaluation: Evaluation
-    ) -> Optional[list[str]]:
+    ) -> list[str] | None:
         """
 
         Parameters
@@ -431,7 +426,7 @@ class _NumberForm(Builtin):
 
         Returns
         -------
-        Optional[bool]
+        bool | None
             If the value is valid, the value of the option. `None` otherwise.
 
         """
@@ -457,8 +452,8 @@ class _NumberForm(Builtin):
         if isinstance(target, Atom):
             return None
 
-        # This part broadcast the format to the head and elements
-        # of the expression. In the future, this is going to happend
+        # This part broadcasts the format to the head and elements
+        # of the expression. In the future, this is going to happen
         # by passing parameters to a makeboxes evaluation function.
 
         if prec_parms is None:
@@ -538,13 +533,13 @@ class NumberForm(_NumberForm):
         man: BaseElement, base: BaseElement, exp: BaseElement, options: dict[str, Any]
     ) -> BaseElement:
         """
-        The default function used to format numbers from its mantisa, and
+        The default function used to format numbers from its mantissa and
         an exponential factor base^exp.
 
         Parameters
         ----------
         man : BaseElement
-            mantisa.
+            mantissa.
         base : BaseElement
             base used for scientific notation.
         exp : BaseElement
@@ -582,7 +577,7 @@ class NumberForm(_NumberForm):
             if isinstance(target, Integer):
                 py_n = len(str(abs(target.int_value)))
             elif isinstance(target, Real):
-                if target.is_machine_precision():
+                if target.is_machine_precision:
                     py_n = 6
                 else:
                     py_n = dps(target.precision)
@@ -689,7 +684,7 @@ class StringForm(FormBaseClass):
     Elements are formatted according to the enclosing context:
     >> OutputForm[StringForm["Integral of f: ``", Integrate[F[x],x]]]
      = Integral of f: Integrate[F[x], x]
-    ## In documentation should appear the expression using Unicode:
+    ## In documentation, the expression should appear using Unicode:
     >> StandardForm[StringForm["Integral of f: ``", Integrate[F[x],x]]]
      = ...
 

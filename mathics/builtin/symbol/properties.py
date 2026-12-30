@@ -2,7 +2,7 @@
 Symbol Properties
 """
 
-from typing import Callable, Optional
+from typing import Final
 
 from mathics_scanner.tokeniser import NAMES_WILDCARDS
 
@@ -12,35 +12,19 @@ from mathics.core.attributes import (
     A_HOLD_FIRST,
     A_PROTECTED,
     A_READ_PROTECTED,
-    attributes_bitset_to_list,
 )
 from mathics.core.builtin import Builtin, PrefixOperator, Test
-from mathics.core.convert.expression import to_mathics_list
 from mathics.core.element import BaseElement
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
-from mathics.core.rules import RewriteRule, is_rule
-from mathics.core.symbols import (
-    Symbol,
-    SymbolFalse,
-    SymbolHoldForm,
-    SymbolNull,
-    SymbolTrue,
-    SymbolUpSet,
-)
+from mathics.core.symbols import Symbol, SymbolFalse, SymbolNull, SymbolTrue
 from mathics.core.systemsymbols import (
-    SymbolAttributes,
-    SymbolDefinition,
-    SymbolFormat,
     SymbolGrid,
-    SymbolInfix,
     SymbolInputForm,
     SymbolLeft,
     SymbolMissing,
-    SymbolOptions,
     SymbolRule,
-    SymbolSet,
     SymbolUnknownSymbol,
 )
 from mathics.doc.online import online_doc_string
@@ -49,129 +33,10 @@ from mathics.eval.symbol.properties import (
     eval_Information,
     eval_Information_with_property,
     eval_values,
+    gather_and_format_definition_rules,
     get_matching_names,
     missing_symbol,
 )
-
-
-# FIXME: gather_and_format_definition_rules is crap and needs to be revised, rewritten and put in
-# mathics.eval.symbols.properties
-def gather_and_format_definition_rules(
-    symbol: Symbol, evaluation: Evaluation
-) -> Optional[list[Expression]]:
-    """Return a list of lines describing the definition of `symbol`"""
-    lines = []
-
-    def rhs_format(expr):
-        if expr.has_form(SymbolInfix, None):
-            expr = Expression(Expression(SymbolHoldForm, expr.head), *expr.elements)
-        return expr
-
-    def format_rule(
-        rule: RewriteRule,
-        up: bool = False,
-        lhs: Callable = lambda k: k,
-        rhs: Callable = lambda r: r,
-    ):
-        """
-        Add a line showing `rule`
-        """
-        evaluation.check_stopped()
-        if isinstance(rule, RewriteRule):
-            lhs_pat = Expression(SymbolInputForm, lhs(rule.pattern.expr))
-            repl_expr = rhs(
-                rule.replace.replace_vars(
-                    {"System`Definition": Expression(SymbolHoldForm, SymbolDefinition)}
-                )
-            )
-            repl_expr = Expression(SymbolInputForm, repl_expr)
-            lines.append(
-                Expression(
-                    SymbolHoldForm,
-                    Expression(up and SymbolUpSet or SymbolSet, lhs_pat, repl_expr),
-                )
-            )
-
-    def gather_rules(definition: Definition):
-        """
-        Add to the description all the rules associated
-        to a definition object
-        """
-        for rule in definition.ownvalues:
-            format_rule(rule)
-        for rule in definition.downvalues:
-            format_rule(rule)
-        for rule in definition.subvalues:
-            format_rule(rule)
-        for rule in definition.upvalues:
-            format_rule(rule, up=True)
-        for rule in definition.nvalues:
-            format_rule(rule)
-        formats = sorted(definition.formatvalues.items())
-        for form_name, rules in formats:
-            for rule in rules:
-
-                def lhs_format(expr):
-                    return Expression(SymbolFormat, expr, Symbol(form_name))
-
-                format_rule(rule, lhs=lhs_format, rhs=rhs_format)
-
-    name = symbol.get_name()
-    if not name:
-        evaluation.message("Definition", "sym", symbol, 1)
-        return
-
-    try:
-        all = evaluation.definitions.get_definition(name)
-        attributes = all.attributes
-        all_options = all.options
-        all_defaultvalues = all.defaultvalues
-
-        if attributes:
-            attributes_list = attributes_bitset_to_list(attributes)
-            lines.append(
-                Expression(
-                    SymbolHoldForm,
-                    Expression(
-                        SymbolSet,
-                        Expression(SymbolAttributes, symbol),
-                        to_mathics_list(
-                            *attributes_list, elements_conversion_fn=Symbol
-                        ),
-                    ),
-                )
-            )
-    except KeyError:
-        attributes = 0
-        all_options = {}
-        all_defaultvalues = []
-
-    if not A_READ_PROTECTED & attributes:
-        try:
-            gather_rules(evaluation.definitions.get_user_definition(name, create=False))
-        except KeyError:
-            pass
-
-    for rule in all_defaultvalues:
-        format_rule(rule)
-    if all_options:
-        options = sorted(all_options.items())
-        lines.append(
-            Expression(
-                SymbolHoldForm,
-                Expression(
-                    SymbolSet,
-                    Expression(SymbolOptions, symbol),
-                    ListExpression(
-                        *(
-                            Expression(SymbolRule, Symbol(name), value)
-                            for name, value in options
-                        )
-                    ),
-                ),
-            )
-        )
-    return lines
 
 
 class Definition(Builtin):
@@ -223,7 +88,7 @@ class Definition(Builtin):
      .
      . r[(arg_.), OptionsPattern[r]] = {arg, OptionValue[Opt]}
      .
-     . N[r, MachinePrecision] = 3.5
+     . N[r, {MachinePrecision, MachinePrecision}] = 3.5
      .
      . Format[r[args___], MathMLForm] = Infix[{args}, "#"]
      .
@@ -330,7 +195,7 @@ class DownValues(Builtin):
     >> f[x_Integer] := 2
     >> f[x_Real] := 3
     >> DownValues[f]
-     = {HoldPattern[f[x_Real]] ⧴ 3, HoldPattern[f[x_Integer]] ⧴ 2, HoldPattern[f[x_]] ⧴ x ^ 2}
+     = {HoldPattern[f[x_Integer]] ⧴ 2, HoldPattern[f[x_Real]] ⧴ 3, HoldPattern[f[x_]] ⧴ x ^ 2}
     >> f[3]
      = 2
     >> f[3.]
@@ -400,19 +265,15 @@ class Information(PrefixOperator):
     attributes = A_PROTECTED | A_READ_PROTECTED
     eval_error = Builtin.generic_argument_error
     expected_args = (1, 2)
-    messages = {"notfound": "Expression `1` is not a symbol"}
+    messages: Final[dict[str, str]] = {"notfound": "Expression `1` is not a symbol"}
 
     # FIXME: the only valid option is ResolveContextAliases.
     # LongForm is *not* an option.
-    options = {
+    options: Final[dict[str, str]] = {
         "LongForm": "True",
         "ResolveContextAliases": "True",
     }
-    summary_text = "get information about all assignments for a symbol"
-
-    def eval(self, expr, evaluation: Evaluation, options: dict):
-        "Information[expr_, OptionsPattern[Information]]"
-        return eval_Information(expr, evaluation)
+    summary_text: Final[str] = "get information about all assignments for a symbol"
 
     def build_missing(self, expression: BaseElement) -> Expression:
         """Evaluate ?? F[x][y].. as -> Missing[UnknownSymbol, F][x][y]"""
@@ -447,11 +308,12 @@ class Information(PrefixOperator):
         result = Expression(Symbol("System`TableForm"), ListExpression(*rows))
         return result
 
+    def eval(self, expr, evaluation: Evaluation, options: dict):
+        "Information[expr_, OptionsPattern[Information]]"
+        return eval_Information(expr, evaluation, options)
+
     def eval_with_property(self, expr, prop, evaluation: Evaluation, options: dict):
-        "Information[expr_, prop_, OptionsPattern[Information]]"
-        if is_rule(prop):
-            # FIXME we have an option here.
-            return
+        "Information[expr_, prop_String, OptionsPattern[Information]]"
         if not isinstance(prop, String):
             return Expression(SymbolMissing, SymbolUnknownSymbol, prop)
 
@@ -469,10 +331,10 @@ class Information(PrefixOperator):
         evaluation: Evaluation,
         options: dict,
         grid: bool = True,
-    ):
+    ) -> None:
         "(StandardForm,TraditionalForm,InputForm,OutputForm,): Information[expr_, OptionsPattern[Information]]"
         # expr is not a Symbol. We should leave unchanged and let other formatting rules kick in.
-        return None
+        return
 
     def format_information_string(
         self, strpat: String, evaluation: Evaluation, options: dict, grid: bool = True

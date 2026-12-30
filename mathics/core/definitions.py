@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Objects that represent the `Definition` associated with a `Symbol` and
 groups of `Definitions`.
@@ -10,7 +9,8 @@ import os.path as osp
 import pickle
 import re
 from collections import defaultdict
-from typing import Dict, List, Optional, Sequence, Set, Tuple, Union
+from collections.abc import Hashable, Iterable, Iterator, Sequence
+from typing import Optional
 
 from mathics_scanner.tokeniser import full_names_pattern
 
@@ -18,17 +18,22 @@ from mathics.core.atoms import Integer, String
 from mathics.core.attributes import A_NO_ATTRIBUTES
 from mathics.core.convert.expression import to_mathics_list
 from mathics.core.element import BaseElement, fully_qualified_symbol_name
+from mathics.core.expression import Expression
 from mathics.core.pattern import BasePattern
 from mathics.core.rules import BaseRule, RewriteRule
 from mathics.core.symbols import Atom, Symbol, SymbolList, strip_context
 from mathics.core.systemsymbols import (
     BLANK_PATTERN_HEADS,
+    SymbolBlock,
+    SymbolCompoundExpression,
     SymbolCondition,
     SymbolDirectedInfinity,
     SymbolHoldPattern,
+    SymbolModule,
     SymbolN,
     SymbolPattern,
     SymbolVerbatim,
+    SymbolWith,
 )
 from mathics.core.util import canonic_filename
 from mathics.settings import ROOT_DIR
@@ -37,15 +42,23 @@ from mathics.settings import ROOT_DIR
 # More symbols are populated from FormMeta classes (see `mathics.builtin.forms.base`)
 
 # The contents of $BoxForms.
-BOX_FORMS: Set[Symbol] = set()
+BOX_FORMS: set[Symbol] = set()
 
 # The contents of $PrintForms.
-PRINT_FORMS: Set[Symbol] = set()
+PRINT_FORMS: set[Symbol] = set()
 # PRINT_FORMS.update(BOX_FORMS)
 
 # The contents of $OutputForms.
-OUTPUT_FORMS: Set[Symbol] = set()
+OUTPUT_FORMS: set[Symbol] = set()
 # OUTPUT_FORMS.update(PRINT_FORMS)
+
+
+# A Condition in the body of these also makes a rule conditional.
+SCOPING_HEADS = (SymbolBlock, SymbolModule, SymbolWith)
+
+# Attributes that Definition had before and that are not used any more; they
+# may be in the state of a Definition that was pickled.
+_REMOVED_SLOTS = frozenset({"_literal_index", "rule_index"})
 
 
 class Definition:
@@ -56,52 +69,91 @@ class Definition:
     ``ownvalues``, ``upvalues``,  ``downvalues``,  ``subvalues``, ``nvalues``,  ``format``, etc.
     """
 
+    # Use slots for instance attributes.
+    # In contrast to the use of slots for atoms like Complex, or Integer,
+    # Benchmarking is not showing a visible improvement here. So this may be wishful thinking.
+    # We may remove the below assignment if it causes a problem.
+    __slots__ = (
+        "_overlap_groups",
+        "_rule_tables",
+        "attributes",
+        "builtin",
+        "changed",
+        "defaultvalues",
+        "downvalues",
+        "formatvalues",
+        "is_numeric",
+        "messages",
+        "name",
+        "nvalues",
+        "options",
+        "ownvalues",
+        "subvalues",
+        "symbol",
+        "upvalues",
+    )
+
     def __init__(
         self,
         name,
         *,
-        rules_dict: Optional[dict] = None,
-        rules: tuple = tuple(),
+        rules_dict: dict | None = None,
+        rules: tuple = (),
         attributes: int = A_NO_ATTRIBUTES,
         builtin=None,
         is_numeric: bool = False,
     ) -> None:
         rules_dict = rules_dict or {}
-        self.name = name
-        self.symbol = Symbol(name)
-        self.defaultvalues = rules_dict.get("defaultvalues", [])
-        self.downvalues = rules_dict.get("downvalues", [])
-        self.formatvalues = rules_dict.get("formatvalues", {})
-        self.nvalues = rules_dict.get("nvalues", [])
-        self.ownvalues = rules_dict.get("ownvalues", [])
-        self.subvalues = rules_dict.get("subvalues", [])
-        self.upvalues = rules_dict.get("upvalues", [])
-        self.options: dict[str, str] = rules_dict.get("options", {})
-        self.messages = rules_dict.get("messages", [])
 
-        self.is_numeric = is_numeric
+        # Built lazily for rule lists that are large enough to benefit.
+        # For each rule list, the groups of its rules that may overlap, see
+        # ``OverlapGroups``.
+        self._overlap_groups: dict | None = None
+
+        # For each rule list, the ``RuleTable`` used to find the rules that may
+        # apply to an expression.
+        self._rule_tables: dict | None = None
+
         self.attributes = attributes
         self.builtin = builtin
         self.changed = 0
+        self.defaultvalues = rules_dict.get("defaultvalues", [])
+        self.downvalues = rules_dict.get("downvalues", [])
+        self.formatvalues = rules_dict.get("formatvalues", {})
+        self.is_numeric = is_numeric
+        self.messages = rules_dict.get("messages", [])
+        self.name = name
+        self.nvalues = rules_dict.get("nvalues", [])
+        self.options: dict[str, BaseElement] = rules_dict.get("options", {})
+        self.ownvalues = rules_dict.get("ownvalues", [])
+
+        self.subvalues = rules_dict.get("subvalues", [])
+        self.symbol = Symbol(name)
+        self.upvalues = rules_dict.get("upvalues", [])
+
         for rule in rules:
             if not self.add_rule(rule):
                 print(f"{rule.pattern.expr} could not be associated with {self.name}")
 
     def __repr__(self) -> str:
         repr_str = (
-            "<Definition: name: {},"
-            "\n ownvalues: {},\n"
-            " downvalues: {},\n"
-            " formats: {},\n"
-            " attributes: {}>"
-        ).format(
-            self.name,
-            self.ownvalues,
-            self.downvalues,
-            self.formatvalues,
-            self.attributes,
+            f"<Definition: name: {self.name},"
+            f"\n ownvalues: {self.ownvalues},\n"
+            f" downvalues: {self.downvalues},\n"
+            f" formats: {self.formatvalues},\n"
+            f" attributes: {self.attributes}>"
         )
         return repr_str
+
+    def __setstate__(self, state) -> None:
+        """
+        Restore a pickled Definition, also one that was pickled by a version
+        that had the attributes in ``_REMOVED_SLOTS``.
+        """
+        slots = state[1] if isinstance(state, tuple) else state
+        for name, value in (slots or {}).items():
+            if name not in _REMOVED_SLOTS:
+                setattr(self, name, value)
 
     def add_rule(self, rule: BaseRule) -> bool:
         """Add a rule to one of the Rule lists. The specific rule list is
@@ -114,11 +166,93 @@ class Definition:
 
     def add_rule_at(self, rule: BaseRule, rule_list_name: str) -> bool:
         """
-        Add `rule` to the set of rules in field with attribute `rule_list_name`
+        Add `rule` to the set of rules in the field with the attribute `rule_list_name`
         """
         values = self.get_values_list(rule_list_name)
-        insert_rule(values, rule)
+        how = insert_rule_by_specificity(
+            values, rule, self._get_overlap_groups(rule_list_name, values)
+        )
+        self._update_rule_table(rule_list_name, values, rule, how)
         return True
+
+    def get_rules_for(
+        self, rule_list_name: str, expression: BaseElement
+    ) -> Iterable[BaseRule]:
+        """
+        Return, in the order they are to be tried, the rules of the list
+        `rule_list_name` that may apply to `expression`. For a long list, a
+        ``RuleTable`` is used to leave out the rules that can not apply: those
+        for another head or number of arguments, or for other literals or kinds
+        of argument, and the stored values (such as ``f[1] = a``) that are not
+        SameQ to `expression`.
+        """
+        values = self.get_values_list(rule_list_name)
+        if len(values) < RULE_TABLE_MIN_RULES:
+            return values
+        return self._get_rule_table(rule_list_name, values).rules_for(expression)
+
+    def _get_rule_table(self, rule_list_name: str, values: list[BaseRule]):
+        """
+        The ``RuleTable`` of `values`, the rule list `rule_list_name`, built when
+        first needed or when the list was changed in a way that
+        ``_update_rule_table()`` did not follow.
+        """
+        from mathics.core.rule_table import RuleTable
+
+        tables = getattr(self, "_rule_tables", None)
+        if tables is None:
+            tables = self._rule_tables = {}
+        table = tables.get(rule_list_name)
+        if table is None or table.rules is not values or table.size != len(values):
+            groups = self._get_overlap_groups(rule_list_name, values)
+            # With the literal rules first in the list, they are tried first.
+            literals_first = groups is None or groups.usable
+            table = tables[rule_list_name] = RuleTable(
+                values, literals_first=literals_first, copy=False
+            )
+        return table
+
+    def _update_rule_table(
+        self, rule_list_name: str, values: list[BaseRule], rule: BaseRule, how: str
+    ) -> None:
+        """
+        Follow the insertion of `rule` in `values`, as told by
+        ``insert_rule_by_specificity()``, in the rule table of the list, or
+        discard the table if that can not be done.
+        """
+        tables = getattr(self, "_rule_tables", None)
+        if not tables:
+            return
+        table = tables.get(rule_list_name)
+        if table is None:
+            return
+        if (
+            how == LITERAL_APPENDED
+            and table.rules is values
+            and table.size == len(values) - 1
+            and table.add_literal(rule)
+        ):
+            return
+        del tables[rule_list_name]
+
+    def _get_overlap_groups(
+        self, rule_list_name: str, values: list[BaseRule]
+    ) -> Optional["OverlapGroups"]:
+        """
+        The ``OverlapGroups`` of `values`, the rule list `rule_list_name`,
+        built when first needed or when the list was changed in another way.
+        """
+        cache = getattr(self, "_overlap_groups", None)
+        if cache is None:
+            cache = self._overlap_groups = {}
+        if len(values) < RULE_TABLE_MIN_RULES:
+            # Not worth it for a few rules, as the values of a variable.
+            cache.pop(rule_list_name, None)
+            return None
+        groups = cache.get(rule_list_name)
+        if groups is None or not groups.is_valid_for(values):
+            groups = cache[rule_list_name] = OverlapGroups.build(values)
+        return groups
 
     def get_values_list(self, rule_list_name: str) -> list[BaseRule]:
         """Return a Rule value lists"""
@@ -142,6 +276,9 @@ class Definition:
             for index, existing in enumerate(values):
                 if existing.pattern.expr.sameQ(lhs):
                     del values[index]
+                    overlap_groups = getattr(self, "_overlap_groups", None)
+                    if overlap_groups is not None:
+                        overlap_groups.pop(position, None)
                     return True
         return False
 
@@ -154,52 +291,93 @@ class Definition:
 class Definitions:
     """The state of one instance of the Mathics3 interpreter is stored in this object.
 
-    The state is then stored as ``Definition`` object of the different
-    symbols defined during the runtime.
+    The state is then stored as ``Definition`` objects of the different
+    symbols defined during runtime.
 
     In the current implementation, the ``Definitions`` object stores
-    ``Definition`` s in four dictionaries:
+    ``Definition``s in four dictionaries:
 
     - builtins: stores the definitions of the ``Builtin`` symbols
     - pymathics: stores the definitions of the ``Builtin`` symbols added from pymathics
       modules.
-    - user: stores the definitions created during the runtime.
-    - definition_cache: keep definitions obtained by merging builtins, pymathics, and
+    - user: stores the definitions created during runtime.
+    - definition_cache: keeps definitions obtained by merging builtins, pymathics, and
       user definitions associated with the same symbol.
 
     Note: we want Rules to be serializable so that we can dump and
-    restore Rules in order to make startup time faster.
+    restore Rules to speed up startup time.
     """
+
+    # Do not us slots for instance attributes for now.
+    # In contrast to the use of slots for atoms like Complex, or Integer,
+    # Benchmarking is not showing a visible improvement here.
+    # We might include the below assignment if there is some benefit.
+    # __slots__ = (
+    #     "_change_log",
+    #     "_change_marks",
+    #     "_packages",
+    #     "boxforms",
+    #     "builtin",
+    #     "context_path",
+    #     "current_context",
+    #     "deferred_module_variables",
+    #     "definitions_cache",
+    #     "inputfile",
+    #     "lookup_cache",
+    #     "now",
+    #     "outputforms",
+    #     "printforms",
+    #     "proxy",
+    #     "pymathics",
+    #     "timing_trace_evaluation",
+    #     "trace_evaluation",
+    #     "trace_show_rewrite",
+    #     "user",
+    # )
 
     def __init__(
         self,
         add_builtin: bool = False,
-        builtin_filename: Optional[str] = None,
+        builtin_filename: str | None = None,
         extension_modules: tuple = (),
     ) -> None:
-        self._packages: List[str] = []
-        self.builtin: Dict[str, Definition] = {}
+
+        # Change tracking, see begin_change_tracking(): the value of `now`
+        # when each open tracking began, and the definitions changed since
+        # the outermost one began.
+        self._change_log: list[Definition] = []
+        self._change_marks: list[int] = []
+
+        self._packages: list[str] = []
         self.boxforms = list(BOX_FORMS)
-        self.context_path: Tuple[str, ...] = (
+        self.builtin: dict[str, Definition] = {}
+        self.context_path: tuple[str, ...] = (
             "System`",
             "Global`",
         )
         self.current_context = "Global`"
-        self.definitions_cache: Dict[str, Definition] = {}
-        self.lookup_cache: Dict[str, str] = {}
+
+        # The local variables of Modules that left the decision to remove
+        # them to an enclosing Module (see Module.eval).
+        self.deferred_module_variables: list[str] = []
+
+        self.definitions_cache: dict[str, Definition] = {}
+        self.inputfile = ""
+        self.lookup_cache: dict[str, str] = {}
         self.now = 0  # increments whenever something is updated
+
         self.outputforms = list(OUTPUT_FORMS)
         self.printforms = list(PRINT_FORMS)
-        self.proxy: Dict[str, Set[str]] = defaultdict(set)
-        self.pymathics: Dict[str, Definition] = {}
-        self.user: Dict[str, Definition] = {}
-        self.inputfile = ""
+        self.proxy: dict[str, set[str]] = defaultdict(set)
+        self.pymathics: dict[str, Definition] = {}
         self.timing_trace_evaluation = False
 
-        # TraceEvaluation uses these to
-        # decided what information to show
+        # TraceEvaluation uses trace_evaluation and trace_show_rewrite to
+        # decide what information to show.
         self.trace_evaluation = False
         self.trace_show_rewrite = False
+
+        self.user: dict[str, Definition] = {}
 
         if add_builtin:
             load_builtin_definitions(self, builtin_filename, extension_modules)
@@ -213,7 +391,7 @@ class Definitions:
         self.clear_definitions_cache(name)
 
     def add_format(
-        self, name: str, rule: BaseRule, form_names: Union[str, list] = ""
+        self, name: str, rule: BaseRule, form_names: str | list = ""
     ) -> None:
         """Add a format rule"""
         definition = self.get_user_definition(self.lookup_name(name))
@@ -242,9 +420,7 @@ class Definitions:
             self.mark_changed(definition)
         self.clear_definitions_cache(name)
 
-    def add_rule(
-        self, name: str, rule: BaseRule, position: Optional[str] = None
-    ) -> bool:
+    def add_rule(self, name: str, rule: BaseRule, position: str | None = None) -> bool:
         """Add a rule for the Symbol `name` in the list `pos`."""
         definition = self.get_user_definition(self.lookup_name(name))
         if position is None:
@@ -271,7 +447,7 @@ class Definitions:
             self.mark_changed(definition)
         self.clear_definitions_cache(name)
 
-    def clear_cache(self, name: Optional[str] = None) -> None:
+    def clear_cache(self, name: str | None = None) -> None:
         """Clear the definitions cache. If `name` is provided,
         just remove the definition for `name` from the definition cache.
         """
@@ -325,7 +501,7 @@ class Definitions:
         """Return a string with the current context"""
         return self.current_context
 
-    def get_context_path(self) -> Tuple[str, ...]:
+    def get_context_path(self) -> tuple[str, ...]:
         """return a tuple with the context path"""
         return self.context_path
 
@@ -358,7 +534,7 @@ class Definitions:
 
     def get_accessible_contexts(self) -> set:
         """Return the contexts reachable though $Context or $ContextPath."""
-        accessible_ctxts = set(ctx for ctx in self.context_path)
+        accessible_ctxts = set(self.context_path)
         accessible_ctxts.add(self.current_context)
         return accessible_ctxts
 
@@ -370,9 +546,7 @@ class Definitions:
         """
         return self.get_definition(name).attributes
 
-    def get_config_value(
-        self, name: str, default: Optional[int] = None
-    ) -> Optional[int]:
+    def get_config_value(self, name: str, default: int | None = None) -> int | None:
         "Infinity -> None, otherwise returns integer."
         try:
             value = self.get_ownvalue(name)
@@ -384,7 +558,7 @@ class Definitions:
             return None
         return int(value.to_python())  # .int_value)
 
-    def get_defaultvalues(self, name: str) -> List[BaseRule]:
+    def get_defaultvalues(self, name: str) -> list[BaseRule]:
         """Return the list of defaultvalues"""
         return self.get_definition(name).defaultvalues
 
@@ -402,13 +576,13 @@ class Definitions:
             The name of the Symbol.
         only_if_exists : bool, optional
             If True, and the symbol was not already defined, raise a KeyError
-            exception. Otherwise, Creates a temporary Definition for
+            exception. Otherwise, creates a temporary Definition for
             the symbol, but does not store it. The default is False.
 
         Raises
         ------
         KeyError
-            Raised when `name` has not a Definition, and `only_if_exists`
+            Raised when `name` has no definition, and `only_if_exists`
             is `True`.
 
         Returns
@@ -456,14 +630,23 @@ class Definitions:
 
         return definition
 
-    def get_downvalues(self, name: str) -> List[BaseRule]:
+    def get_downvalues(self, name: str) -> list[BaseRule]:
         """Return the list of downvalues"""
         return self.get_definition(name).downvalues
 
-    def get_formats(self, name: str, format_name="") -> List[BaseRule]:
+    def get_rules_for(
+        self, name: str, rule_list_name: str, expression: BaseElement
+    ) -> Iterable[BaseRule]:
+        """
+        Return the rules of the list `rule_list_name` of the Symbol `name`
+        to try on `expression`, in order (see ``Definition.get_rules_for``).
+        """
+        return self.get_definition(name).get_rules_for(rule_list_name, expression)
+
+    def get_formats(self, name: str, format_name="") -> list[BaseRule]:
         """
         Return a list of format rules associated with `name`.
-        if `format_name` is given, looks to the rules associated
+        If `format_name` is given, look at the rules associated
         to that format.
         """
         formats = self.get_definition(name).formatvalues
@@ -474,16 +657,16 @@ class Definitions:
     def get_history_length(self) -> int:
         """Return the length of the command history. The number will
         never be greater than $HistoryLength"""
-        history_length = self.get_config_value("$HistoryLength", 100)
+        history_length = self.get_config_value("System`$HistoryLength", 100)
         if history_length is None or history_length > 100:
             history_length = 100
         return history_length
 
     def get_line_no(self) -> int:
         """Get $Line, the current input line number"""
-        return self.get_config_value("$Line", 0) or 0
+        return self.get_config_value("System`$Line", 1) or 1
 
-    def get_matching_names(self, pattern: Union[str, re.Pattern]) -> List[str]:
+    def get_matching_names(self, pattern: str | re.Pattern) -> list[str]:
         """
         Return a list of the symbol names matching a string pattern.
 
@@ -524,8 +707,8 @@ class Definitions:
             else:
                 short_pattern = pattern
                 # start with a group matching the accessible contexts
-                ctx_pattern = "(?:%s)" % "|".join(
-                    re.escape(c) for c in self.get_accessible_contexts()
+                ctx_pattern = "(?:{})".format(
+                    "|".join(re.escape(c) for c in self.get_accessible_contexts())
                 )
 
             short_pattern = (
@@ -537,7 +720,7 @@ class Definitions:
 
         return [name for name in self.get_names() if regex.match(name)]
 
-    def get_nvalues(self, name: str) -> List[BaseRule]:
+    def get_nvalues(self, name: str) -> list[BaseRule]:
         """Return the list of nvalues"""
         return self.get_definition(name).nvalues
 
@@ -560,11 +743,11 @@ class Definitions:
         raise ValueError
         # return None
 
-    def get_ownvalues(self, name: str) -> List[BaseRule]:
+    def get_ownvalues(self, name: str) -> list[BaseRule]:
         """Return the list of ownvalues"""
         return self.get_definition(name).ownvalues
 
-    def get_package_names(self) -> List[Optional[str]]:
+    def get_package_names(self) -> list[str | None]:
         """Return the list of names of the packages loaded in the system."""
         try:
             packages = self.get_ownvalue("System`$Packages")
@@ -579,11 +762,11 @@ class Definitions:
         ]
         # return sorted({name.split("`")[0] for name in self.get_names()})
 
-    def get_subvalues(self, name: str) -> List[BaseRule]:
+    def get_subvalues(self, name: str) -> list[BaseRule]:
         """Return the list of subvalues"""
         return self.get_definition(name).subvalues
 
-    def get_upvalues(self, name: str) -> List[BaseRule]:
+    def get_upvalues(self, name: str) -> list[BaseRule]:
         """Return the list of upvalues"""
         return self.get_definition(name).upvalues
 
@@ -666,7 +849,7 @@ class Definitions:
         """Increment $Line, the current input line number"""
         line_number = self.get_line_no()
         if line_number is not None:
-            self.set_config_value("$Line", +increment)
+            self.set_config_value("$Line", line_number + increment)
 
     def is_uncertain_final_value(self, last_evaluated_time: int, symbols: set) -> bool:
         """
@@ -733,8 +916,34 @@ class Definitions:
 
     def mark_changed(self, definition: Definition) -> None:
         """Mark a definition change"""
+        marks = self._change_marks
+        # While a change tracking (see begin_change_tracking) is open, log a
+        # definition the first time it changes after the innermost one began.
+        if marks and definition.changed <= marks[-1]:
+            self._change_log.append(definition)
         self.now += 1
         definition.changed = self.now
+
+    def begin_change_tracking(self) -> int:
+        """Start recording which definitions change, until the matching
+        end_change_tracking(). Trackings nest; the value returned is the
+        token to pass to end_change_tracking()."""
+        self._change_marks.append(self.now)
+        return len(self._change_log)
+
+    def change_tracking_open(self) -> bool:
+        """Whether a change tracking (begin_change_tracking) is open."""
+        return bool(self._change_marks)
+
+    def end_change_tracking(self, token: int) -> list[Definition]:
+        """Close the tracking opened by begin_change_tracking() that returned
+        `token`, and return the definitions changed since it began (possibly
+        with repetitions, and possibly no longer in ``self.user``)."""
+        self._change_marks.pop()
+        changed = self._change_log[token:]
+        if not self._change_marks:
+            self._change_log.clear()
+        return changed
 
     def reset_user_definition(self, name: str) -> None:
         """Remove the user definition associated with the Symbol `name`"""
@@ -811,7 +1020,7 @@ class Definitions:
         self.add_rule(name, RewriteRule(Symbol(symbol_name), value))
         self.clear_cache(symbol_name)
 
-    def set_values(self, name: str, values: str, rules: List[BaseRule]) -> None:
+    def set_values(self, name: str, values: str, rules: list[BaseRule]) -> None:
         """Set a list of rules associated with the Symbol `name`"""
         pos = _valuesname(values)
         definition = self.get_user_definition(self.lookup_name(name))
@@ -882,14 +1091,14 @@ def _valuesname(name: str) -> str:
     return name[7:].lower()
 
 
-# FIXME: Return an enumeration, not a Optional[str].
+# FIXME: Return an enumeration, not an Optional[str].
 def determine_value_role(
     pattern: BaseElement | BasePattern, target_symbol: Symbol
-) -> Optional[str]:
-    """Determine the kind of Value (DownValue, OwnValue, UpValue, etc.) is getting
-    refered to for `target_symbol`.
+) -> str | None:
+    """Determine the kind of Value (DownValue, OwnValue, UpValue, etc.) is being
+    referred to for `target_symbol`.
 
-    The return value either "downvalues", "nvalues", "ownvalues",
+    The return value is either "downvalues", "nvalues", "ownvalues",
     "subvalues", "upvalues", or None
 
     The following table indicates how we decide the Value "role" from
@@ -933,9 +1142,11 @@ def determine_value_role(
         return determine_value_role(pattern.get_elements()[1], target_symbol)
     if pattern.has_form(SymbolCondition, 2):
         return determine_value_role(pattern.get_elements()[0], target_symbol)
-    if pattern.has_form(BLANK_PATTERN_HEADS, 1):
-        if target_symbol is pattern.get_elements()[0]:
-            return "downvalues"
+    if (
+        pattern.has_form(BLANK_PATTERN_HEADS, 1)
+        and target_symbol is pattern.get_elements()[0]
+    ):
+        return "downvalues"
     if pattern.has_form(SymbolVerbatim, 1):
         content = pattern.get_elements()[0]
         if target_symbol is content:
@@ -975,50 +1186,518 @@ def determine_value_role(
     return None
 
 
-def insert_rule(values: List[BaseRule], rule: BaseRule) -> None:
+def rhs_conditions(replace: BaseElement) -> Iterator[BaseElement]:
     """
-    Add a new rule inside a list of values.
-    Rules are sorted in a way that the first elements
-    in value list have more priority in evaluation.
+    The tests of the ``Condition``s that make a rule with right-hand side
+    `replace` conditional: ``rhs /; test``, also when it is the body of a
+    scoping construct, as in ``With[vars, rhs /; test]``, or the last of
+    several statements, as in ``Module[vars, statement; rhs /; test]``. In
+    that case the whole construct is kept around the test, since the test may
+    depend on the local variables and on the statements.
+    """
+    # The head and the elements before the last one of what is around `replace`.
+    scopes: list[tuple[BaseElement, tuple]] = []
+    while True:
+        if not isinstance(replace, Expression):
+            return
+        if replace.has_form(SymbolCondition, 2):
+            test = replace.elements[1]
+            for head, leading in reversed(scopes):
+                test = Expression(head, *leading, test)
+            yield test
+            replace = replace.elements[0]
+        elif (
+            any(replace.has_form(head, 2) for head in SCOPING_HEADS)
+            or replace.head is SymbolCompoundExpression
+            and replace.elements
+        ):
+            scopes.append((replace.head, replace.elements[:-1]))
+            replace = replace.elements[-1]
+        else:
+            return
+
+
+def is_conditional_rule(rule: BaseRule) -> bool:
+    """
+    Check if the replacement rule is a conditional replacement.
+    FunctionApplyRules are always considered "conditional", while
+    replacement rules are conditional if the replace attribute has
+    a condition (see ``rhs_conditions()``).
+    """
+    return not hasattr(rule, "replace") or any(
+        True for _ in rhs_conditions(rule.replace)
+    )
+
+
+def pattern_fingerprint(expr: BaseElement) -> Hashable:
+    """
+    Return a hashable summary of `expr` such that expressions that are
+    SameQ have the same fingerprint. Integers, strings and symbols are
+    told apart; all other atoms, whose SameQ may be looser (e.g. Reals
+    of different precision), share one fingerprint.
+    """
+    if isinstance(expr, Symbol):
+        return expr.name
+    if isinstance(expr, (Integer, String)):
+        return (type(expr).__name__, expr.value)
+    if isinstance(expr, Atom):
+        return None
+    return (
+        pattern_fingerprint(expr.get_head()),
+        tuple(pattern_fingerprint(element) for element in expr.get_elements()),
+    )
+
+
+def _bound_names(expr: BaseElement, names: dict) -> None:
+    """Number the symbols that are named in a ``Pattern`` in `expr`, in order."""
+    if isinstance(expr, Atom):
+        return
+    if expr.has_form(SymbolPattern, 2):
+        assert isinstance(expr, Expression)
+        if isinstance(expr.elements[0], Symbol):
+            names.setdefault(expr.elements[0].name, len(names))
+    _bound_names(expr.get_head(), names)
+    for element in expr.get_elements():
+        _bound_names(element, names)
+
+
+def _canonical(expr: BaseElement, names: dict) -> Hashable:
+    """
+    Hashable form of `expr` such that two expressions have the same form if
+    they are the same, except for the names in `names`, that are replaced by
+    their number.
+    """
+    if isinstance(expr, Symbol):
+        number = names.get(expr.name)
+        return expr.name if number is None else ("#", number)
+    if isinstance(expr, (Integer, String)):
+        return (type(expr).__name__, expr.value)
+    if isinstance(expr, Atom):
+        return (type(expr).__name__, repr(expr))
+    return (
+        _canonical(expr.get_head(), names),
+        tuple(_canonical(element, names) for element in expr.get_elements()),
+    )
+
+
+def rule_identity(rule: BaseRule) -> Optional[Hashable]:
+    """
+    What makes a rule replace another one that was already in the list of
+    values of a symbol, as in WMA: the same left-hand side and the same
+    conditions (see ``rhs_conditions()``, so ``rhs /; test`` and also
+    ``With[vars, rhs /; test]``), whatever the names of the pattern variables
+    are. ``f[x_] := 1 /; x > 0`` and ``f[y_] := 2 /; y > 0`` are the same
+    rule, but ``f[x_] := 1 /; x > 0`` and ``f[x_] := 2 /; x < 0`` are not.
+
+    None is returned for the rules that can not be replaced, as those that
+    are not made from a replacement (``FunctionApplyRule``).
+    """
+    try:
+        return rule._identity  # type: ignore[attr-defined]
+    except AttributeError:
+        pass
+    replace = getattr(rule, "replace", None)
+    identity: Optional[Hashable] = None
+    if replace is not None:
+        names: dict = {}
+        _bound_names(rule.pattern.expr, names)
+        tests = tuple(_canonical(test, names) for test in rhs_conditions(replace))
+        identity = _canonical(rule.pattern.expr, names), tests
+    # Rules are not changed once they are made, so this is kept.
+    rule._identity = identity  # type: ignore[attr-defined]
+    return identity
+
+
+def insert_rule(values: list[BaseRule], rule: BaseRule) -> None:
+    """
+    Add a new rule inside a list of format values.
+    Rules are sorted by ``pattern_precedence``, so that the first elements
+    in the list have more priority in evaluation.
     If there is an existent rule in `values` with
     the same pattern than `rule`,  `rule` takes its
     place.
 
+    The other lists of values are ordered by specificity instead, see
+    ``insert_rule_by_specificity()``.
+
     Parameters
     ----------
-    values : List[Rule]
+    values : list[Rule]
         A list of rules.
     rule : Rule
         A new rule.
-
     """
-
-    def is_conditional(x) -> bool:
-        """
-        Check if the replacement rule is a conditional replacement.
-        FunctionApplyRules are always considered "conditional", while
-        replacement rules are conditional if the replace attribute is
-        a conditional expression.
-        """
-        return not hasattr(x, "replace") or x.replace.has_form(SymbolCondition, 2)
 
     # If the rule is not conditional, and there are
     # equivalent rules which are not conditional either,
     # remove them.
-    if not is_conditional(rule):
-        for index, existing in enumerate(values):
-            if is_conditional(existing):
+    if not is_conditional_rule(rule):
+        for position, existing in enumerate(values):
+            if is_conditional_rule(existing):
                 continue
             if existing.pattern.sameQ(rule.pattern):
-                del values[index]
+                del values[position]
                 break
 
     # use insort_left to guarantee that if equal rules exist, newer rules will
-    # get higher precedence by being inserted before them. see DownValues[].
+    # get higher precedence by being inserted before them.
     bisect.insort_left(values, rule, key=lambda x: x.pattern_precedence)
 
 
-def merge_definitions(candidates: List[Definition]) -> Definition:
+# What ``insert_rule_by_specificity()`` returns when the rule was a literal that
+# went at the end of the literal rules, and when it was anything else.
+LITERAL_APPENDED = "literal appended"
+INSERTED = "inserted"
+
+
+def _position_of(values: list[BaseRule], rule: BaseRule, start: int = 0) -> int | None:
+    """The position of the very object `rule` in `values`, from `start` on."""
+    for position in range(start, len(values)):
+        if values[position] is rule:
+            return position
+    return None
+
+
+def _compare_rules(rule: BaseRule, existing: BaseRule):
+    """The specificity of the pattern of `rule` with respect to `existing`'s."""
+    from mathics.core.pattern.specificity import compare_patterns, rhs_tests
+
+    return compare_patterns(
+        rule.pattern, existing.pattern, rhs_tests(rule), rhs_tests(existing)
+    )
+
+
+def _replaces(rule: BaseRule, existing: BaseRule) -> bool:
+    """
+    True if `rule` takes the place of `existing`: they have the same
+    identity (see ``rule_identity()``). As in ``OverlapGroups.insert()``.
+    """
+    identity = rule_identity(rule)
+    return identity is not None and identity == rule_identity(existing)
+
+
+class OverlapGroups:
+    """
+    The rules of a list, ordered by specificity (see
+    ``insert_rule_by_specificity()``), in groups that make it faster to find
+    the rules that a new rule has to be compared with.
+
+    The rules that are literal (``f[1]``, possibly under ``Condition``) are
+    more specific than any rule that is not, so they come first in the list.
+    The literal rules are kept by literal_key, and the others by
+    ``overlap_key()``: rules with different keys can not match the same
+    expression, so they are not compared. The rules with key None are in
+    ``catch_all``.
+
+    This only works for a list in which all the literal rules come before the
+    others. If it is not, as in a list of rules given by the user, ``usable``
+    is False and ``insert_rule_by_specificity()`` compares the new rule with
+    every rule.
+    """
+
+    __slots__ = (
+        "values",
+        "size",
+        "usable",
+        "n_literals",
+        "literal",
+        "nonliteral",
+        "catch_all",
+        "by_identity",
+    )
+
+    def __init__(self, values: list[BaseRule]) -> None:
+        self.values = values
+        self.size = len(values)
+        self.usable = True
+        self.n_literals = 0
+        self.literal: dict = {}
+        self.nonliteral: dict = {}
+        self.catch_all: list = []
+        # The rules by ``rule_identity()``, to find the rule that a new one
+        # replaces, whatever its kind.
+        self.by_identity: dict = {}
+
+    @classmethod
+    def build(cls, values: list[BaseRule]) -> "OverlapGroups":
+        groups = cls(values)
+        seen_nonliteral = False
+        for rule in values:
+            if groups._is_literal(rule):
+                if seen_nonliteral:
+                    groups.usable = False
+                    break
+                groups.n_literals += 1
+            else:
+                seen_nonliteral = True
+            groups._add(rule)
+        if not groups.usable:
+            groups.literal, groups.nonliteral, groups.catch_all = {}, {}, []
+            groups.by_identity = {}
+        return groups
+
+    def is_valid_for(self, values: list[BaseRule]) -> bool:
+        """False if `values` is not the list as this object left it."""
+        return self.values is values and self.size == len(values)
+
+    @staticmethod
+    def _is_literal(rule: BaseRule) -> bool:
+        from mathics.core.pattern.specificity import is_literal_pattern
+
+        return is_literal_pattern(rule.pattern)
+
+    @staticmethod
+    def _literal_key(rule: BaseRule) -> tuple:
+        from mathics.core.pattern.specificity import strip_conditions
+
+        core, _ = strip_conditions(rule.pattern)
+        return literal_key(core.expr)
+
+    def _add(self, rule: BaseRule) -> None:
+        from mathics.core.pattern.specificity import LessSpecificIndex, overlap_key
+
+        identity = rule_identity(rule)
+        if identity is not None:
+            self.by_identity.setdefault(identity, []).append(rule)
+        if self._is_literal(rule):
+            self.literal.setdefault(self._literal_key(rule), []).append(rule)
+            return
+        key = overlap_key(rule.pattern)
+        if key is None:
+            self.catch_all.append(rule)
+        else:
+            index = self.nonliteral.get(key)
+            if index is None:
+                index = self.nonliteral[key] = LessSpecificIndex()
+            index.add(rule)
+
+    def _remove(self, rule: BaseRule) -> None:
+        from mathics.core.pattern.specificity import overlap_key
+
+        identity = rule_identity(rule)
+        if identity is not None:
+            self._discard(self.by_identity.get(identity), rule)
+        if self._is_literal(rule):
+            self._discard(self.literal.get(self._literal_key(rule)), rule)
+            return
+        key = overlap_key(rule.pattern)
+        if key is None:
+            self._discard(self.catch_all, rule)
+        else:
+            index = self.nonliteral.get(key)
+            if index is not None:
+                index.remove(rule)
+
+    @staticmethod
+    def _discard(bucket: Optional[list], rule: BaseRule) -> None:
+        if bucket is None:
+            return
+        for position, existing in enumerate(bucket):
+            if existing is rule:
+                del bucket[position]
+                return
+
+    def insert(self, rule: BaseRule) -> str:
+        """
+        Insert `rule` in `self.values`, which must be usable. Returns
+        LITERAL_APPENDED or INSERTED.
+        """
+        from mathics.core.pattern.specificity import (
+            MORE_SPECIFIC,
+            compatible,
+            overlap_key,
+            signature,
+        )
+
+        values = self.values
+        pattern = rule.pattern
+        is_literal = self._is_literal(rule)
+        if is_literal:
+            region_start, region_end = 0, self.n_literals
+            candidates = self.literal.get(self._literal_key(rule), [])
+        else:
+            region_start, region_end = self.n_literals, len(values)
+            key = overlap_key(pattern)
+            if key is None:
+                candidates = values[region_start:]
+            else:
+                index = self.nonliteral.get(key)
+                found = [] if index is None else index.candidates(pattern)
+                candidates = found + self.catch_all
+
+        # A rule with the same identity is replaced, whichever kind of pattern
+        # it has (a Flat attribute may have been set in between).
+        identity = rule_identity(rule)
+        if identity is not None:
+            for existing in self.by_identity.get(identity, ()):
+                position = _position_of(values, existing)
+                if position is None:
+                    continue
+                if self._is_literal(existing) == is_literal:
+                    values[position] = rule
+                    self._remove(existing)
+                    self._add(rule)
+                    return INSERTED
+                del values[position]
+                if not is_literal:
+                    self.n_literals -= 1
+                self._remove(existing)
+                if is_literal:
+                    region_start, region_end = 0, self.n_literals
+                else:
+                    region_start, region_end = self.n_literals, len(values)
+                candidates = [c for c in candidates if c is not existing]
+                break
+
+        # Literal rules are never less specific than a rule that is not
+        # literal, so only the rules in the same region matter.
+        before = set()
+        sig = signature(pattern)
+        for existing in candidates:
+            if not compatible(sig, signature(existing.pattern)):
+                continue
+            if _compare_rules(rule, existing) is MORE_SPECIFIC:
+                before.add(id(existing))
+
+        position = region_end
+        if before:
+            for at in range(region_start, region_end):
+                if id(values[at]) in before:
+                    position = at
+                    break
+        values.insert(position, rule)
+        if is_literal:
+            self.n_literals += 1
+        self._add(rule)
+        self.size = len(values)
+        if is_literal and position == region_end:
+            return LITERAL_APPENDED
+        return INSERTED
+
+
+def insert_rule_by_specificity(
+    values: list[BaseRule], rule: BaseRule, groups: Optional[OverlapGroups] = None
+) -> str:
+    """
+    Add a new rule inside a list of values, in the order in which they are
+    tried when they are applied to an expression: by specificity.
+
+    The rule goes just before the first rule of the list that it is more
+    specific than (see ``compare_patterns()``), and at the end of the list if
+    there is no such rule. So a rule that can not be compared with another
+    comes after it, if it was defined later. If there is a rule that is not
+    with the same identity as `rule` (see ``rule_identity()``), `rule` takes
+    its place.
+
+    Rules that can not match the same expression are not compared.
+
+    Parameters
+    ----------
+    values : list[Rule]
+        A list of rules, ordered by this function.
+    rule : Rule
+        A new rule.
+    groups : OverlapGroups, optional
+        The groups of the rules of `values`, as built by
+        ``Definition._get_overlap_groups()``; kept up to date here. With
+        them, `rule` is compared only with the rules that it may overlap with.
+        Without them, or if they can not be used, with every rule in `values`.
+
+    Returns LITERAL_APPENDED if `rule` is a literal that went at the end of the
+    literal rules of `values`, and INSERTED otherwise.
+    """
+    from mathics.core.pattern.specificity import (
+        MORE_SPECIFIC,
+        compatible,
+        overlap_key,
+        signature,
+    )
+
+    if groups is not None and groups.usable and groups.is_valid_for(values):
+        return groups.insert(rule)
+
+    for position, existing in enumerate(values):
+        if _replaces(rule, existing):
+            values[position] = rule
+            if groups is not None:
+                groups.usable = False
+                groups.size = len(values)
+            return INSERTED
+
+    key = overlap_key(rule.pattern)
+    sig = signature(rule.pattern)
+    before = set()
+    for position, existing in enumerate(values):
+        existing_key = overlap_key(existing.pattern)
+        if key is not None and existing_key is not None and key != existing_key:
+            continue
+        if not compatible(sig, signature(existing.pattern)):
+            continue
+        if _compare_rules(rule, existing) is MORE_SPECIFIC:
+            before.add(id(existing))
+
+    position = len(values)
+    if before:
+        for at, existing in enumerate(values):
+            if id(existing) in before:
+                position = at
+                break
+    values.insert(position, rule)
+    if groups is not None:
+        groups.usable = False
+        groups.size = len(values)
+    return INSERTED
+
+
+# Rule lists shorter than this are just scanned.
+RULE_TABLE_MIN_RULES = 8
+
+# At most this many tokens of an expression go into its literal key.
+LITERAL_KEY_LIMIT = 64
+
+
+def literal_key(expr: BaseElement) -> tuple:
+    """
+    Return a hashable key of the structure of `expr`: its heads, lengths,
+    symbols, integers and strings, in prefix order. Expressions that are
+    SameQ have the same key. Other atoms (Reals, Complex, ...) count only
+    as "some atom", and an expression longer than LITERAL_KEY_LIMIT tokens
+    is cut; both only make different expressions share a key.
+    """
+    tokens: list = []
+    stack = [expr]
+    while stack and len(tokens) < LITERAL_KEY_LIMIT:
+        element = stack.pop()
+        if isinstance(element, Symbol):
+            tokens.append(element.name)
+        elif isinstance(element, Integer):
+            tokens.append(("I", element.value))
+        elif isinstance(element, String):
+            tokens.append(("S", element.value))
+        elif isinstance(element, Atom):
+            tokens.append(None)
+        else:
+            elements = element.get_elements()
+            tokens.append(len(elements))
+            stack.extend(reversed(elements))
+            stack.append(element.get_head())
+    if stack:
+        tokens.append("...")
+    return tuple(tokens)
+
+
+def _has_only_plain_atoms(expr: BaseElement) -> bool:
+    """True if every atom in `expr` is a Symbol, an Integer or a String."""
+    if isinstance(expr, (Symbol, Integer, String)):
+        return True
+    if isinstance(expr, Atom):
+        return False
+    return _has_only_plain_atoms(expr.get_head()) and all(
+        _has_only_plain_atoms(element) for element in expr.get_elements()
+    )
+
+
+def merge_definitions(candidates: list[Definition]) -> Definition:
     """Build a Definition object by merging other definitions"""
     rules: dict = {
         key: []
@@ -1038,7 +1717,7 @@ def merge_definitions(candidates: List[Definition]) -> Definition:
     is_numeric = first_candidate.is_numeric
     attributes = first_candidate.attributes
     builtin_instance = candidates[-1].builtin
-    formatvalues: Dict[str, List[BaseRule]] = {}
+    formatvalues: dict[str, list[BaseRule]] = {}
     options: dict = {}
     rules["formatvalues"] = formatvalues
 
@@ -1063,7 +1742,7 @@ def merge_definitions(candidates: List[Definition]) -> Definition:
         # because of this, ``Unprotect[Expand]; ClearAll[Expand]; Options[Expand]``
         # returns the builtin options of ``Expand`` instead of an empty list, like
         # in WMA.
-        # To get this behavior, we could just pick the options from the first
+        # To get this behavior, we could pick the options from the first
         # candidate.
         options.update(candidate.options)
 
@@ -1079,11 +1758,11 @@ def merge_definitions(candidates: List[Definition]) -> Definition:
 
 def load_builtin_definitions(
     self: Definitions,
-    builtin_filename: Optional[str] = None,
-    extension_modules: tuple = tuple(),
+    builtin_filename: str | None = None,
+    extension_modules: tuple = (),
 ):
     """
-    Load definitions from Builtin classes, autoload files and extension modules.
+    Load definitions from Builtin classes, autoload files, and extension modules.
     """
     from mathics.core.load_builtin import (
         definition_contribute,
@@ -1098,6 +1777,11 @@ def load_builtin_definitions(
         builtin_dates = [
             get_file_time(module.__file__) for module in mathics3_builtins_modules
         ]
+        # The order of the rules in a definition also depends on how they
+        # are inserted, so a cache from before a change of that is not valid.
+        from mathics.core.pattern import specificity
+
+        builtin_dates += [get_file_time(__file__), get_file_time(specificity.__file__)]
         builtin_time = max(builtin_dates)
         if get_file_time(builtin_filename) > builtin_time:
             with open(builtin_filename, "rb") as builtin_file:

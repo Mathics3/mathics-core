@@ -29,6 +29,13 @@ def test_makeboxes_form(expr, form, head, subhead):
     assert expr.elements[0].get_head_name() == f"System`{subhead}"
 
 
+@pytest.mark.parametrize("form", ["StandardForm", "TraditionalForm"])
+def test_baseform_subscript(form):
+    boxes = session.evaluate(f"MakeBoxes[BaseForm[33, 2], {form}]")
+    assert boxes.get_head_name() == "System`SubscriptBox"
+    assert [element.value for element in boxes.elements] == ["100001", "2"]
+
+
 @pytest.mark.parametrize(
     ("str_expr", "msgs", "str_expected", "fail_msg"),
     [

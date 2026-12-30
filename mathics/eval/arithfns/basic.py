@@ -9,7 +9,6 @@ used just as a last resource.
 
 from typing import Callable, Optional, cast
 
-import mpmath
 import sympy
 
 from mathics.core.atoms import (
@@ -24,9 +23,11 @@ from mathics.core.atoms import (
     RationalOneHalf,
     Real,
 )
-from mathics.core.atoms.numerics import min_prec
-from mathics.core.convert.mpmath import from_mpmath
-from mathics.core.convert.sympy import from_sympy
+from mathics.core.convert.sympy import (
+    from_sympy,
+    mathics_to_sympy,
+    mathics_to_sympy_singleton,
+)
 from mathics.core.element import BaseElement, ElementsProperties
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
@@ -47,6 +48,11 @@ from mathics.eval.arithmetic import (
     segregate_numbers_from_sorted_list,
 )
 from mathics.eval.nevaluator import eval_N
+from mathics.eval.numeric import (
+    eval_add_numbers,
+    eval_multiply_numbers,
+    eval_Power_by_parts,
+)
 
 RealM0p5 = Real(-0.5)
 RealOne = Real(1.0)
@@ -98,6 +104,8 @@ def eval_Plus(*items: BaseElement) -> BaseElement:
                     )
 
     for item in items_tuple:
+        if item is SymbolIndeterminate:
+            return item
         count = rest = None
         if item.has_form(SymbolTimes, None):
             for element in item.elements:
@@ -140,6 +148,36 @@ def eval_Plus(*items: BaseElement) -> BaseElement:
     )
 
 
+def _is_plain_sympy_symbol(element):
+    """True for a symbol which does not have an special meaning in sympy (like I, Pi, E, etc)."""
+    if not isinstance(element, Symbol):
+        return False
+    if element in mathics_to_sympy_singleton:
+        return False
+    builtin = mathics_to_sympy.get(element.name)
+    return builtin is None or not builtin.sympy_name or not builtin.is_constant()
+
+
+def _power_is_unchanged(base: BaseElement, exponent: BaseElement) -> bool:
+    """
+    True if ``Power[base, exponent]`` is certainly left unchanged by
+    SymPy, so there is no need to ask. It is a conservative check: for any
+    other case, this returns False and SymPy is asked.
+    """
+    if isinstance(exponent, Integer):
+        # 0 and 1 are evaluated; for a product, SymPy distributes the exponent.
+        if exponent == Integer0 or exponent == Integer1:
+            return False
+        return _is_plain_sympy_symbol(base) or (
+            isinstance(base, Expression) and base.head is SymbolPlus
+        )
+    if isinstance(exponent, Rational) or _is_plain_sympy_symbol(exponent):
+        return _is_plain_sympy_symbol(base) or (
+            isinstance(base, Expression) and base.head is SymbolPlus
+        )
+    return False
+
+
 def eval_Power(base, exponent, power_fn_eval: Callable, evaluation: Evaluation):
     if isinstance(base, Number) and base.is_zero:
         if isinstance(exponent, Number):
@@ -171,6 +209,11 @@ def eval_Power(base, exponent, power_fn_eval: Callable, evaluation: Evaluation):
                     pass
                 return result
 
+    if isinstance(base, Number) and isinstance(exponent, Number):
+        result = eval_Power_by_parts(base, exponent)
+        if result is not None:
+            return result
+
     if isinstance(base, Complex) and base.real.is_zero:
         yhalf = Expression(SymbolTimes, exponent, RationalOneHalf)
         factor = power_fn_eval(
@@ -179,6 +222,12 @@ def eval_Power(base, exponent, power_fn_eval: Callable, evaluation: Evaluation):
         return Expression(
             SymbolTimes, factor, Expression(SymbolPower, IntegerM1, yhalf)
         )
+
+    # A user symbol, or a sum, raised to an exact exponent which is a
+    # rational or a user symbol is left as it is: avoid the round trip
+    # through SymPy to find that out.
+    if _power_is_unchanged(base, exponent):
+        return None
 
     result = power_fn_eval(Expression(SymbolSequence, base, exponent), evaluation)
     if result is SymbolIndeterminate:
@@ -273,34 +322,6 @@ def eval_Times(*items: BaseElement) -> Optional[BaseElement]:
     )
 
 
-def eval_add_numbers(
-    *numbers: Number,
-) -> BaseElement:
-    """
-    Add the elements in ``numbers``.
-    """
-    if len(numbers) == 0:
-        return Integer0
-    if len(numbers) == 1:
-        return numbers[0]
-
-    is_machine_precision = any(number.is_machine_precision() for number in numbers)
-    if is_machine_precision:
-        terms = (item.to_mpmath() for item in numbers)
-        number = mpmath.fsum(terms)
-        return from_mpmath(number)
-
-    prec = min_prec(*numbers)
-    if prec is not None:
-        # For a sum, what is relevant is the minimum accuracy of the terms
-        with mpmath.workprec(prec):
-            terms = (item.to_mpmath() for item in numbers)
-            number = mpmath.fsum(terms)
-            return from_mpmath(number, precision=prec)
-    else:
-        return from_sympy(sum(item.to_sympy() for item in numbers))
-
-
 def eval_inverse_number(n: Number) -> Number:
     """
     Eval 1/n
@@ -319,28 +340,3 @@ def eval_inverse_number(n: Number) -> Number:
         return Rational(n_den, n_num)
     # Otherwise, use power....
     return eval_Power_number(n, IntegerM1)
-
-
-def eval_multiply_numbers(*numbers: Number) -> Number:
-    """
-    Multiply the elements in ``numbers``.
-    """
-    if len(numbers) == 0:
-        return Integer1
-    if len(numbers) == 1:
-        return numbers[0]
-
-    is_machine_precision = any(number.is_machine_precision() for number in numbers)
-    if is_machine_precision:
-        factors = (item.to_mpmath() for item in numbers)
-        number = mpmath.fprod(factors)
-        return from_mpmath(number)
-
-    prec = min_prec(*numbers)
-    if prec is not None:
-        with mpmath.workprec(prec):
-            factors = (item.to_mpmath() for item in numbers)
-            number = mpmath.fprod(factors)
-            return from_mpmath(number, prec)
-    else:
-        return from_sympy(sympy.Mul(*(item.to_sympy() for item in numbers)))

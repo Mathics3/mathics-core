@@ -51,15 +51,18 @@ plotting functions, or evaluating derivatives and integrals.
 """
 
 from abc import ABC
+from functools import cached_property
 from inspect import signature
 from itertools import chain
 from typing import Any, Callable, Optional
 
+from mathics.core.attributes import A_FLAT
 from mathics.core.element import BaseElement
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.keycomparable import PATTERN_SORT_KEY_CONDITIONAL, KeyComparable
 from mathics.core.pattern import BasePattern, StopGenerator
+from mathics.core.pattern.base import NOT_SIMPLE
 from mathics.core.symbols import SymbolTrue, strip_context
 from mathics.core.systemsymbols import RULE_SYMBOL_HEADS, SymbolCondition
 
@@ -150,12 +153,29 @@ class BaseRule(KeyComparable, ABC):
         fully: bool = True,
         return_list: bool = False,
         max_list: Optional[int] = None,
+        evaluate_body: bool = False,
     ):
+        """
+        Apply the rule to `expression`. The result is None if the rule does not
+        apply; with `return_list`, the list of (at most `max_list`) results.
+
+        `evaluate_body` tells that the result is going to be evaluated right
+        away, see ``mathics.eval.scoping.eval_conditional_rhs()``.
+        """
         result_list = []
         # count = 0
 
         if return_list and max_list is not None and max_list <= 0:
             return []
+
+        # The timeout and the interrupts are checked here, between two
+        # applications of rules, because the shortcuts below skip the
+        # checks of the general matching algorithm.
+        evaluation.check_stopped()
+
+        # Cheap test: leave out the rules that certainly do not match.
+        if not self.pattern.may_match(expression):
+            return [] if return_list else None
 
         def yield_match(vars, rest):
             if rest is None:
@@ -168,13 +188,15 @@ class BaseRule(KeyComparable, ABC):
                 if name.startswith("_option_"):
                     options[name[len("_option_") :]] = value
                     del vars[name]
-            apply_fn = (
-                self.apply_function
-                if isinstance(self, FunctionApplyRule)
-                else self.apply_rule
-            )
             try:
-                new_expression = apply_fn(expression, vars, options, evaluation)
+                if isinstance(self, FunctionApplyRule):
+                    new_expression = self.apply_function(
+                        expression, vars, options, evaluation
+                    )
+                else:
+                    new_expression = self.apply_rule(
+                        expression, vars, options, evaluation, evaluate_body
+                    )
             except RuleApplicationFailed:
                 return None
             if rest[0] or rest[1]:
@@ -202,15 +224,21 @@ class BaseRule(KeyComparable, ABC):
                 # only first possibility counts
 
         try:
-            self.pattern.match(
-                expression,
-                pattern_context={
-                    "yield_func": yield_match,
-                    "vars_dict": {},
-                    "evaluation": evaluation,
-                    "fully": fully,
-                },
+            bindings = self.pattern.simple_match(
+                expression, not return_list and self.first_match_is_enough
             )
+            if bindings is NOT_SIMPLE:
+                self.pattern.match(
+                    expression,
+                    pattern_context={
+                        "yield_func": yield_match,
+                        "vars_dict": {},
+                        "evaluation": evaluation,
+                        "fully": fully,
+                    },
+                )
+            elif bindings is not None:
+                yield_match(bindings, None)
         except StopGenerator_BaseRule as exc:
             # FIXME: figure where these values are not getting set or updated properly.
             # For now we have to take a pessimistic view
@@ -229,8 +257,21 @@ class BaseRule(KeyComparable, ABC):
         else:
             return None
 
+    @property
+    def first_match_is_enough(self) -> bool:
+        """
+        False if the rule may not apply with the first match of its pattern and
+        still apply with another one.
+        """
+        return True
+
     def apply_rule(
-        self, expression: BaseElement, vars: dict, options: dict, evaluation: Evaluation
+        self,
+        expression: BaseElement,
+        vars: dict,
+        options: dict,
+        evaluation: Evaluation,
+        evaluate_body: bool = False,
     ):
         raise NotImplementedError
 
@@ -335,10 +376,41 @@ class RewriteRule(BaseRule):
     def __repr__(self) -> str:
         return "<Rule: %s -> %s>" % (self.pattern, self.replace)
 
+    @cached_property
+    def _conditions(self) -> tuple[bool, bool]:
+        """
+        Whether the right-hand side has conditions, and whether some of them
+        are inside a scoping construct or after other statements.
+        """
+        from mathics.core.definitions import rhs_conditions
+
+        replace = self.replace
+        conditional = next(rhs_conditions(replace), None) is not None
+        while replace.has_form(SymbolCondition, 2):
+            replace = replace.get_elements()[0]
+        return conditional, next(rhs_conditions(replace), None) is not None
+
+    @property
+    def first_match_is_enough(self) -> bool:
+        # If the condition fails, a Flat head gives other matches to try: other
+        # ways to group the elements. As in WMA, the other orders of the
+        # elements are not tried if the head is just Orderless.
+        attributes = getattr(self.pattern, "attributes", None) or 0
+        return not (attributes & A_FLAT and self._conditions[0])
+
     def apply_rule(
-        self, expression: BaseElement, vars: dict, options: dict, evaluation: Evaluation
+        self,
+        expression: BaseElement,
+        vars: dict,
+        options: dict,
+        evaluation: Evaluation,
+        evaluate_body: bool = False,
     ):
         new = self.replace.replace_vars(vars)
+        if new is self.replace and options and isinstance(new, Expression):
+            # replace_vars hands back the rule's own right-hand side when no
+            # variable occurs in it; the options belong to this application only.
+            new = new.shallow_copy()
         new.options = options
 
         while new.has_form(SymbolCondition, 2):
@@ -347,6 +419,22 @@ class RewriteRule(BaseRule):
                 cond = cond.evaluate(evaluation)
             if cond is not SymbolTrue:
                 raise RuleApplicationFailed()
+
+        if self._conditions[1]:
+            from mathics.eval.scoping import eval_conditional_rhs
+
+            old_options = evaluation.options
+            if options:
+                evaluation.options = options
+                new = new.copy(reevaluate=True)
+            try:
+                value = eval_conditional_rhs(new, evaluation, evaluate_body)
+            finally:
+                evaluation.options = old_options
+            if not (options and isinstance(value, Expression)):
+                return value
+            new = value.shallow_copy()
+            new.options = options
 
         # If options is a non-empty dict, we need to ensure
         # reevaluation of the whole expression, since 'new' will

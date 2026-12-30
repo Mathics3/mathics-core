@@ -42,6 +42,7 @@ System`$Machine
 System`$MachineEpsilon
 System`$MachineName
 System`$MachinePrecision
+System`$MaxExtraPrecision
 System`$MaxLengthIntStringConversion
 System`$MaxMachineNumber
 System`$MaxPrecision
@@ -167,6 +168,7 @@ System`BinaryRead
 System`BinaryReadList
 System`BinaryWrite
 System`Binomial
+System`BinomialDistribution
 System`BitLength
 System`Black
 System`Blank
@@ -271,6 +273,7 @@ System`Context
 System`Contexts
 System`Continue
 System`ContinuedFraction
+System`ContourIntegrate
 System`Convert`B64Dump`B64Decode
 System`Convert`B64Dump`B64Encode
 System`CoprimeQ
@@ -348,6 +351,7 @@ System`DirectoryQ
 System`DirectoryStack
 System`DiscreteLimit
 System`DiscretePlot
+System`DiscreteRiccatiSolve
 System`DisjointQ
 System`Disk
 System`DiskBox
@@ -430,6 +434,7 @@ System`Exit
 System`Exp
 System`ExpIntegralE
 System`ExpIntegralEi
+System`ExpToTrig
 System`Expand
 System`ExpandAll
 System`ExpandDenominator
@@ -438,6 +443,7 @@ System`Exponent
 System`Export
 System`ExportString
 System`Expression
+System`ExtendedGCD
 System`Extract
 System`FaceForm
 System`Factor
@@ -624,6 +630,7 @@ System`InverseErf
 System`InverseErfc
 System`InverseGudermannian
 System`InverseHaversine
+System`InverseLaplaceTransform
 System`InvisiblePostfixScriptBase
 System`InvisiblePrefixScriptBase
 System`JaccardDissimilarity
@@ -650,6 +657,7 @@ System`LCM
 System`LUVColor
 System`LaguerreL
 System`LambertW
+System`LaplaceTransform
 System`Large
 System`Last
 System`LeafCount
@@ -894,6 +902,7 @@ System`Overflow
 System`OwnValues
 System`PadLeft
 System`PadRight
+System`PadeApproximant
 System`Pane
 System`PaneBox
 System`ParametricPlot
@@ -934,6 +943,7 @@ System`Polygon
 System`Polygon3DBox
 System`PolygonBox
 System`PolygonalNumber
+System`PolynomialMod
 System`PolynomialQ
 System`Position
 System`Positive
@@ -966,6 +976,11 @@ System`Private`$ContextStack
 System`Product
 System`ProductLog
 System`Projection
+System`ProjectiveConstant
+System`ProjectiveContourWinding
+System`ProjectiveIsotropicStencil
+System`ProjectiveQuadraticSum
+System`ProjectiveRingPoint
 System`Proportion
 System`Proportional
 System`Protect
@@ -997,6 +1012,7 @@ System`RandomInteger
 System`RandomPrime
 System`RandomReal
 System`RandomSample
+System`RandomVariate
 System`Range
 System`RankedMax
 System`RankedMin
@@ -1023,6 +1039,7 @@ System`Refine
 System`RegularExpression
 System`RegularPolygon
 System`RegularPolygonBox
+System`Release
 System`ReleaseHold
 System`Remove
 System`RemoveDiacritics
@@ -1036,6 +1053,7 @@ System`ReplaceList
 System`ReplacePart
 System`ReplaceRepeated
 System`ResetDirectory
+System`Residue
 System`Rest
 System`Return
 System`Reverse
@@ -1094,12 +1112,14 @@ System`SeriesCoefficient
 System`SeriesData
 System`SessionTime
 System`Set
+System`SetAccuracy
 System`SetAttributes
 System`SetDelayed
 System`SetDirectory
 System`SetEnvironment
 System`SetFileDate
 System`SetOptions
+System`SetPrecision
 System`SetStreamPosition
 System`Share
 System`Sharpen
@@ -1158,6 +1178,7 @@ System`Star
 System`StartOfLine
 System`StartOfString
 System`StieltjesGamma
+System`StieltjesPadeResolvent
 System`StirlingS1
 System`StirlingS2
 System`StreamPosition
@@ -1219,9 +1240,9 @@ System`SyntaxQ
 System`Table
 System`TableForm
 System`TagBox
-System`TagUnset
 System`TagSet
 System`TagSetDelayed
+System`TagUnset
 System`Take
 System`TakeLargest
 System`TakeLargestBy
@@ -1277,6 +1298,10 @@ System`TransformationFunction
 System`TranslationTransform
 System`Transliterate
 System`Transpose
+System`TrigExpand
+System`TrigFactor
+System`TrigReduce
+System`TrigToExp
 System`True
 System`TrueQ
 System`Tube

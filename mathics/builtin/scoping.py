@@ -3,72 +3,24 @@
 Scoping Constructs
 """
 
+
 from mathics_scanner.tokeniser import is_symbol_name
 
 from mathics.core.assignment import get_symbol_list
 from mathics.core.atoms import Integer, String
 from mathics.core.attributes import A_HOLD_ALL, A_PROTECTED, attribute_string_to_number
 from mathics.core.builtin import Builtin, Predefined
-from mathics.core.element import fully_qualified_symbol_name
 from mathics.core.evaluation import Evaluation
 from mathics.core.list import ListExpression
 from mathics.core.symbols import Symbol
-from mathics.core.systemsymbols import SymbolList, SymbolSet
-from mathics.eval.scoping import eval_contexts, eval_contexts_with_string
-
-
-def get_scoping_vars(var_list, msg_symbol="", evaluation=None):
-    def message(tag, *args):
-        if msg_symbol and evaluation:
-            evaluation.message(msg_symbol, tag, *args)
-
-    if not var_list.has_form(SymbolList, None):
-        message("lvlist", var_list)
-        return
-    vars = var_list.elements
-    scoping_vars = set()
-    for var in vars:
-        var_name = None
-        new_def = None
-        if var.has_form(SymbolSet, 2):
-            var_name = var.elements[0].get_name()
-            new_def = var.elements[1]
-            if evaluation:
-                new_def = new_def.evaluate(evaluation)
-        elif isinstance(var, Symbol):
-            var_name = var.get_name()
-            new_def = None
-        if not var_name:
-            message("lvsym", var)
-            continue
-        if var_name in scoping_vars:
-            message("dup", Symbol(var_name))
-        else:
-            scoping_vars.add(var_name)
-            yield var_name, new_def
-
-
-def dynamic_scoping(func, vars, evaluation: Evaluation):
-    """
-    Changes temporarily the value of a set of symbols listed in vars,
-    and evaluates func(evaluation)
-    """
-    original_definitions = {}
-    for var_name, new_def in vars.items():
-        assert fully_qualified_symbol_name(var_name)
-        original_definitions[var_name] = evaluation.definitions.get_user_definition(
-            var_name
-        )
-        evaluation.definitions.reset_user_definition(var_name)
-        if new_def is not None:
-            new_def = new_def.evaluate(evaluation)
-            evaluation.definitions.set_ownvalue(var_name, new_def)
-    try:
-        result = func(evaluation)
-    finally:
-        for name, definition in original_definitions.items():
-            evaluation.definitions.add_user_definition(name, definition)
-    return result
+from mathics.core.systemsymbols import SymbolList
+from mathics.eval.scoping import (
+    dynamic_scoping,
+    eval_contexts,
+    eval_contexts_with_string,
+    eval_Module,
+    get_scoping_vars,
+)
 
 
 class Begin(Builtin):
@@ -509,20 +461,7 @@ class Module(Builtin):
     def eval(self, vars, expr, evaluation: Evaluation):
         "Module[vars_, expr_]"
 
-        scoping_vars = get_scoping_vars(vars, "Module", evaluation)
-        replace = {}
-        number = Symbol("$ModuleNumber").evaluate(evaluation).int_value
-        if number is None:
-            number = 1
-        evaluation.definitions.set_ownvalue("$ModuleNumber", Integer(number + 1))
-        for name, new_def in scoping_vars:
-            new_name = "%s$%d" % (name, number)
-            if new_def is not None:
-                evaluation.definitions.set_ownvalue(new_name, new_def.copy())
-            replace[name] = Symbol(new_name)
-        new_expr = expr.replace_vars(replace)
-        result = new_expr.evaluate(evaluation)
-        return result
+        return eval_Module(vars, expr, evaluation)
 
 
 class ModuleNumber_(Predefined):
