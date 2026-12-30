@@ -761,7 +761,7 @@ class LessSpecificIndex:
         found: list = []
         core, _ = strip_conditions(pattern)
         # What is left of `pattern` is a linked list, shared by the branches.
-        pending = None
+        pending: tuple | None = None
         for element in reversed(core.elements):
             kind = element_discriminator(element)
             if kind is not None and kind[0] == "lit":
