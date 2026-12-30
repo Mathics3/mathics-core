@@ -24,8 +24,8 @@ Improve Monomial ordering.
 1.  [\#2003](https://github.com/Mathics3/mathics-core/issues/2003) `Riffle[{a}, x]` gives `{a}`: a non-list separator is inserted only between elements
 2.  [\#1049](https://github.com/Mathics3/mathics-core/issues/1049) `BaseForm` displays the base as a subscript in `StandardForm` and `TraditionalForm`.
 3.  `First[expr, def]` and `Last[expr, def]` give `def` only when `expr` has no elements: `First[{a, b}, x]` gives `a`, not `x`. `First` and `Last` of an association give its first and last value
-4.  `DateString` with `"HourShort"`, `"Hour24Short"`, `"MinuteShort"` or `"SecondShort"` gives `0` when the value is zero, not an empty string
 4.  `SplitBy[{}, f]` gives `{}` instead of failing with a Python `IndexError`.
+5.  `DateString` with `"HourShort"`, `"Hour24Short"`, `"MinuteShort"` or `"SecondShort"` gives `0` when the value is zero, not an empty string
 
 ## 10.0.1
 
