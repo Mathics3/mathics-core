@@ -8,6 +8,7 @@ Improve Monomial ordering.
 ### Performance
 
 1.  Rules are found through a dispatch table (`mathics.core.rule_table.RuleTable`) that leaves out the rules that can not match an expression: those for another head or number of arguments, for another literal or another kind of argument, and stored values that are not equal to it. It is used for `Dispatch[...]`, and for the long lists of rules of a definition. Looking for a rule among many with the same head is up to an order of magnitude faster.
+2.  A new rule is compared for specificity only with the rules that it may overlap with (by head, number of arguments, and the literal or kind of each argument), which makes defining many rules with the same head faster.
 
 ### New Builtins
 
@@ -21,6 +22,9 @@ Improve Monomial ordering.
 ### Bugs Fixed
 
 1.  [\#2003](https://github.com/Mathics3/mathics-core/issues/2003) `Riffle[{a}, x]` gives `{a}`: a non-list separator is inserted only between elements
+2.  [\#1049](https://github.com/Mathics3/mathics-core/issues/1049) `BaseForm` displays the base as a subscript in `StandardForm` and `TraditionalForm`.
+3.  `First[expr, def]` and `Last[expr, def]` give `def` only when `expr` has no elements: `First[{a, b}, x]` gives `a`, not `x`. `First` and `Last` of an association give its first and last value
+4.  `SplitBy[{}, f]` gives `{}` instead of failing with a Python `IndexError`.
 
 ## 10.0.1
 

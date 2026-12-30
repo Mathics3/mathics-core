@@ -9,7 +9,7 @@ import os.path as osp
 import pickle
 import re
 from collections import defaultdict
-from collections.abc import Hashable, Iterable, Sequence
+from collections.abc import Hashable, Iterable, Iterator, Sequence
 from itertools import chain, islice, pairwise
 from typing import Optional
 
@@ -19,17 +19,21 @@ from mathics.core.atoms import Integer, String
 from mathics.core.attributes import A_NO_ATTRIBUTES
 from mathics.core.convert.expression import to_mathics_list
 from mathics.core.element import BaseElement, fully_qualified_symbol_name
+from mathics.core.expression import Expression
 from mathics.core.pattern import BasePattern
 from mathics.core.rules import BaseRule, RewriteRule
 from mathics.core.symbols import Atom, Symbol, SymbolList, strip_context
 from mathics.core.systemsymbols import (
     BLANK_PATTERN_HEADS,
+    SymbolBlock,
     SymbolCondition,
     SymbolDirectedInfinity,
     SymbolHoldPattern,
+    SymbolModule,
     SymbolN,
     SymbolPattern,
     SymbolVerbatim,
+    SymbolWith,
 )
 from mathics.core.util import canonic_filename
 from mathics.settings import ROOT_DIR
@@ -48,6 +52,9 @@ PRINT_FORMS: set[Symbol] = set()
 OUTPUT_FORMS: set[Symbol] = set()
 # OUTPUT_FORMS.update(PRINT_FORMS)
 
+
+# A Condition in the body of these also makes a rule conditional.
+SCOPING_HEADS = (SymbolBlock, SymbolModule, SymbolWith)
 
 # Attributes that Definition had before and that are not used any more; they
 # may be in the state of a Definition that was pickled.
@@ -1179,14 +1186,41 @@ def determine_value_role(
     return None
 
 
+def rhs_conditions(replace: BaseElement) -> Iterator[BaseElement]:
+    """
+    The tests of the ``Condition``s that make a rule with right-hand side
+    `replace` conditional: ``rhs /; test``, also when it is the body of a
+    scoping construct, as in ``With[vars, rhs /; test]``. In that case the
+    whole construct is kept around the test, since the test may depend on
+    the local variables.
+    """
+    scopes: list[tuple[BaseElement, BaseElement]] = []
+    while True:
+        if not isinstance(replace, Expression):
+            return
+        if replace.has_form(SymbolCondition, 2):
+            test = replace.elements[1]
+            for head, variables in reversed(scopes):
+                test = Expression(head, variables, test)
+            yield test
+            replace = replace.elements[0]
+        elif any(replace.has_form(head, 2) for head in SCOPING_HEADS):
+            scopes.append((replace.get_head(), replace.elements[0]))
+            replace = replace.elements[1]
+        else:
+            return
+
+
 def is_conditional_rule(rule: BaseRule) -> bool:
     """
     Check if the replacement rule is a conditional replacement.
     FunctionApplyRules are always considered "conditional", while
-    replacement rules are conditional if the replace attribute is
-    a conditional expression.
+    replacement rules are conditional if the replace attribute has
+    a condition (see ``rhs_conditions()``).
     """
-    return not hasattr(rule, "replace") or rule.replace.has_form(SymbolCondition, 2)
+    return not hasattr(rule, "replace") or any(
+        True for _ in rhs_conditions(rule.replace)
+    )
 
 
 def pattern_fingerprint(expr: BaseElement) -> Hashable:
@@ -1206,6 +1240,66 @@ def pattern_fingerprint(expr: BaseElement) -> Hashable:
         pattern_fingerprint(expr.get_head()),
         tuple(pattern_fingerprint(element) for element in expr.get_elements()),
     )
+
+
+def _bound_names(expr: BaseElement, names: dict) -> None:
+    """Number the symbols that are named in a ``Pattern`` in `expr`, in order."""
+    if isinstance(expr, Atom):
+        return
+    if expr.has_form(SymbolPattern, 2):
+        assert isinstance(expr, Expression)
+        if isinstance(expr.elements[0], Symbol):
+            names.setdefault(expr.elements[0].name, len(names))
+    _bound_names(expr.get_head(), names)
+    for element in expr.get_elements():
+        _bound_names(element, names)
+
+
+def _canonical(expr: BaseElement, names: dict) -> Hashable:
+    """
+    Hashable form of `expr` such that two expressions have the same form if
+    they are the same, except for the names in `names`, that are replaced by
+    their number.
+    """
+    if isinstance(expr, Symbol):
+        number = names.get(expr.name)
+        return expr.name if number is None else ("#", number)
+    if isinstance(expr, (Integer, String)):
+        return (type(expr).__name__, expr.value)
+    if isinstance(expr, Atom):
+        return (type(expr).__name__, repr(expr))
+    return (
+        _canonical(expr.get_head(), names),
+        tuple(_canonical(element, names) for element in expr.get_elements()),
+    )
+
+
+def rule_identity(rule: BaseRule) -> Optional[Hashable]:
+    """
+    What makes a rule replace another one that was already in the list of
+    values of a symbol, as in WMA: the same left-hand side and the same
+    conditions (see ``rhs_conditions()``, so ``rhs /; test`` and also
+    ``With[vars, rhs /; test]``), whatever the names of the pattern variables
+    are. ``f[x_] := 1 /; x > 0`` and ``f[y_] := 2 /; y > 0`` are the same
+    rule, but ``f[x_] := 1 /; x > 0`` and ``f[x_] := 2 /; x < 0`` are not.
+
+    None is returned for the rules that can not be replaced, as those that
+    are not made from a replacement (``FunctionApplyRule``).
+    """
+    try:
+        return rule._identity  # type: ignore[attr-defined]
+    except AttributeError:
+        pass
+    replace = getattr(rule, "replace", None)
+    identity: Optional[Hashable] = None
+    if replace is not None:
+        names: dict = {}
+        _bound_names(rule.pattern.expr, names)
+        tests = tuple(_canonical(test, names) for test in rhs_conditions(replace))
+        identity = _canonical(rule.pattern.expr, names), tests
+    # Rules are not changed once they are made, so this is kept.
+    rule._identity = identity  # type: ignore[attr-defined]
+    return identity
 
 
 def insert_rule(values: list[BaseRule], rule: BaseRule) -> None:
@@ -1250,6 +1344,17 @@ LITERAL_APPENDED = "literal appended"
 INSERTED = "inserted"
 
 
+def _argument_kinds(pattern, arity: int) -> tuple:
+    """
+    What the pattern of a rule with `arity` arguments says about each of them,
+    see ``mathics.core.pattern.specificity.signature()``.
+    """
+    from mathics.core.pattern.specificity import signature
+
+    sig = signature(pattern)
+    return sig[2] if sig is not None else (None,) * arity
+
+
 def _position_of(values: list[BaseRule], rule: BaseRule, start: int = 0) -> int | None:
     """The position of the very object `rule` in `values`, from `start` on."""
     for position in range(start, len(values)):
@@ -1269,14 +1374,11 @@ def _compare_rules(rule: BaseRule, existing: BaseRule):
 
 def _replaces(rule: BaseRule, existing: BaseRule) -> bool:
     """
-    True if `rule` takes the place of `existing`: neither is conditional and
-    they have the same pattern. As in ``insert_rule()``.
+    True if `rule` takes the place of `existing`: they have the same
+    identity (see ``rule_identity()``). As in ``OverlapGroups.insert()``.
     """
-    return (
-        not is_conditional_rule(rule)
-        and not is_conditional_rule(existing)
-        and existing.pattern.sameQ(rule.pattern)
-    )
+    identity = rule_identity(rule)
+    return identity is not None and identity == rule_identity(existing)
 
 
 class OverlapGroups:
@@ -1306,7 +1408,7 @@ class OverlapGroups:
         "literal",
         "nonliteral",
         "catch_all",
-        "unconditional",
+        "by_identity",
     )
 
     def __init__(self, values: list[BaseRule]) -> None:
@@ -1317,9 +1419,9 @@ class OverlapGroups:
         self.literal: dict = {}
         self.nonliteral: dict = {}
         self.catch_all: list = []
-        # The rules that are not conditional, by pattern fingerprint, to
-        # find a rule with the same pattern as a new one whatever its kind.
-        self.unconditional: dict = {}
+        # The rules by ``rule_identity()``, to find the rule that a new one
+        # replaces, whatever its kind.
+        self.by_identity: dict = {}
 
     @classmethod
     def build(cls, values: list[BaseRule]) -> "OverlapGroups":
@@ -1336,7 +1438,7 @@ class OverlapGroups:
             groups._add(rule)
         if not groups.usable:
             groups.literal, groups.nonliteral, groups.catch_all = {}, {}, []
-            groups.unconditional = {}
+            groups.by_identity = {}
         return groups
 
     def is_valid_for(self, values: list[BaseRule]) -> bool:
@@ -1357,33 +1459,48 @@ class OverlapGroups:
         return literal_key(core.expr)
 
     def _add(self, rule: BaseRule) -> None:
-        from mathics.core.pattern.specificity import overlap_key
+        from mathics.core.pattern.specificity import (
+            SignatureIndex,
+            overlap_key,
+            repeats_variables,
+            signature,
+        )
 
-        if not is_conditional_rule(rule):
-            fingerprint = pattern_fingerprint(rule.pattern.expr)
-            self.unconditional.setdefault(fingerprint, []).append(rule)
+        identity = rule_identity(rule)
+        if identity is not None:
+            self.by_identity.setdefault(identity, []).append(rule)
         if self._is_literal(rule):
             self.literal.setdefault(self._literal_key(rule), []).append(rule)
+            return
+        # No rule can be more specific than one with a repeated variable, so
+        # it is never looked for when a new rule is compared.
+        if repeats_variables(rule.pattern):
             return
         key = overlap_key(rule.pattern)
         if key is None:
             self.catch_all.append(rule)
         else:
-            self.nonliteral.setdefault(key, []).append(rule)
+            index = self.nonliteral.get(key)
+            if index is None:
+                index = self.nonliteral[key] = SignatureIndex(key[1])
+            index.add(rule, _argument_kinds(rule.pattern, key[1]))
 
     def _remove(self, rule: BaseRule) -> None:
-        from mathics.core.pattern.specificity import overlap_key
+        from mathics.core.pattern.specificity import overlap_key, signature
 
-        if not is_conditional_rule(rule):
-            self._discard(
-                self.unconditional.get(pattern_fingerprint(rule.pattern.expr)), rule
-            )
+        identity = rule_identity(rule)
+        if identity is not None:
+            self._discard(self.by_identity.get(identity), rule)
         if self._is_literal(rule):
-            bucket = self.literal.get(self._literal_key(rule), [])
+            self._discard(self.literal.get(self._literal_key(rule)), rule)
+            return
+        key = overlap_key(rule.pattern)
+        if key is None:
+            self._discard(self.catch_all, rule)
         else:
-            key = overlap_key(rule.pattern)
-            bucket = self.catch_all if key is None else self.nonliteral.get(key, [])
-        self._discard(bucket, rule)
+            index = self.nonliteral.get(key)
+            if index is not None:
+                index.remove(rule, _argument_kinds(rule.pattern, key[1]))
 
     @staticmethod
     def _discard(bucket: Optional[list], rule: BaseRule) -> None:
@@ -1403,6 +1520,7 @@ class OverlapGroups:
             MORE_SPECIFIC,
             compatible,
             overlap_key,
+            repeats_variables,
             signature,
         )
 
@@ -1416,17 +1534,25 @@ class OverlapGroups:
             region_start, region_end = self.n_literals, len(values)
             key = overlap_key(pattern)
             if key is None:
-                candidates = values[region_start:]
+                candidates = [
+                    value
+                    for value in values[region_start:]
+                    if not repeats_variables(value.pattern)
+                ]
             else:
-                candidates = self.nonliteral.get(key, []) + self.catch_all
+                index = self.nonliteral.get(key)
+                found = (
+                    []
+                    if index is None
+                    else index.candidates(_argument_kinds(pattern, key[1]))
+                )
+                candidates = found + self.catch_all
 
-        # A rule with the same pattern is replaced, whichever kind of pattern
+        # A rule with the same identity is replaced, whichever kind of pattern
         # it has (a Flat attribute may have been set in between).
-        if not is_conditional_rule(rule):
-            fingerprint = pattern_fingerprint(pattern.expr)
-            for existing in self.unconditional.get(fingerprint, ()):
-                if not existing.pattern.sameQ(pattern):
-                    continue
+        identity = rule_identity(rule)
+        if identity is not None:
+            for existing in self.by_identity.get(identity, ()):
                 position = _position_of(values, existing)
                 if position is None:
                     continue
@@ -1450,6 +1576,10 @@ class OverlapGroups:
         # literal, so only the rules in the same region matter.
         before = set()
         sig = signature(pattern)
+        # A pattern with a repeated variable is never more specific than
+        # another one, so there is nothing to look for.
+        if repeats_variables(pattern):
+            candidates = []
         for existing in candidates:
             if not compatible(sig, signature(existing.pattern)):
                 continue
@@ -1483,8 +1613,8 @@ def insert_rule_by_specificity(
     specific than (see ``compare_patterns()``), and at the end of the list if
     there is no such rule. So a rule that can not be compared with another
     comes after it, if it was defined later. If there is a rule that is not
-    conditional with the same pattern than `rule`, that is not conditional
-    either, `rule` takes its place.
+    with the same identity as `rule` (see ``rule_identity()``), `rule` takes
+    its place.
 
     Rules that can not match the same expression are not compared.
 

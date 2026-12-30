@@ -148,6 +148,14 @@ def trace_evaluate(func: Callable) -> Callable:
     """
 
     def wrapper(expr, evaluation) -> Any:
+        # Usual case, nothing is being traced: just call the function,
+        # restoring is_boxing afterwards as the full code below does.
+        if trace_evaluate_on_call is None and trace_evaluate_on_return is None:
+            was_boxing = evaluation.is_boxing
+            result = func(expr, evaluation)
+            evaluation.is_boxing = was_boxing
+            return result
+
         from mathics.core.symbols import SymbolConstant
 
         # trace_evaluate_action allows for trace_evaluate_on_call()

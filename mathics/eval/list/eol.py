@@ -4,7 +4,7 @@ Evaluation routines for builtin function contained in mathics.builtin.list.eol.
 
 from typing import Optional, Sequence
 
-from mathics.core.atoms import ByteArray, Integer, String
+from mathics.core.atoms import ByteArray, Integer, Integer1, NumericArray, String
 from mathics.core.atoms.associations import Association
 from mathics.core.element import BaseElement
 from mathics.core.evaluation import Evaluation
@@ -167,6 +167,40 @@ def eval_extract(
         e._message = ("Extract",) + e._message[1:]
         e.message(evaluation)
         return None
+
+
+def eval_first_or_last(
+    name: str,
+    expr: BaseElement,
+    index: int,
+    default: Optional[BaseElement],
+    evaluation: Evaluation,
+    expression: Expression,
+) -> Optional[BaseElement]:
+    """
+    Evaluate First[] (``index`` 0) or Last[] (``index`` -1) of ``expr``.
+
+    ``default`` is returned when ``expr`` does not have such an element.
+    When ``default`` is None, a message is issued instead.
+    """
+    elements: Sequence[BaseElement]
+    if isinstance(expr, Association):
+        elements = tuple(expr.values())
+    elif isinstance(expr, (ByteArray, NumericArray)):
+        elements = expr.items
+    elif isinstance(expr, Atom):
+        if default is None:
+            evaluation.message(name, "normal", Integer1, expression)
+        return default
+    else:
+        elements = expr.elements
+
+    if len(elements) == 0:
+        if default is None:
+            evaluation.message(name, f"no{name.lower()}", expr)
+        return default
+
+    return elements[index]
 
 
 def extract_part(

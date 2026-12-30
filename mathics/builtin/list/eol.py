@@ -12,16 +12,7 @@ from itertools import chain
 from mathics_scanner.characters import NAME_TO_WL_UNICODE
 
 from mathics.builtin.box.layout import RowBox
-from mathics.core.atoms import (
-    ByteArray,
-    Integer,
-    Integer0,
-    Integer1,
-    Integer2,
-    Integer3,
-    Integer4,
-    String,
-)
+from mathics.core.atoms import Integer, Integer0, Integer1, Integer3, Integer4, String
 from mathics.core.atoms.associations import Association
 from mathics.core.attributes import (
     A_HOLD_FIRST,
@@ -44,6 +35,7 @@ from mathics.core.exceptions import (
 from mathics.core.expression import Expression
 from mathics.core.expression_predefined import MATHICS3_INFINITY
 from mathics.core.list import ListExpression
+from mathics.core.number import get_int_value
 from mathics.core.rules import RewriteRule, is_rule
 from mathics.core.symbols import Atom, Symbol, SymbolNull, SymbolTrue
 from mathics.core.systemsymbols import (
@@ -52,10 +44,8 @@ from mathics.core.systemsymbols import (
     SymbolByteArray,
     SymbolDrop,
     SymbolFailed,
-    SymbolFirst,
     SymbolInfinity,
     SymbolKey,
-    SymbolLast,
     SymbolList,
     SymbolMakeBoxes,
     SymbolMissing,
@@ -67,6 +57,7 @@ from mathics.core.systemsymbols import (
 from mathics.eval.list.eol import (
     drop_span_selector,
     eval_extract,
+    eval_first_or_last,
     eval_Part,
     eval_Part_for_Association,
     eval_Part_for_ByteArray,
@@ -713,6 +704,14 @@ class First(Builtin):
     >> First[a + b + c]
      = a
 
+    The default value is ignored when there is a first element:
+    >> First[{a, b}, x]
+     = a
+
+    The first element of an association is its first value:
+    >> First[<|1 -> a, 2 -> b|>]
+     = a
+
     However, the first argument must be Nonatomic when there is a single argument:
     >> First[x]
      : Nonatomic expression expected at position 1 in First[x].
@@ -735,45 +734,23 @@ class First(Builtin):
     """
 
     attributes = A_HOLD_REST | A_PROTECTED
+    expected_args = (1, 2)
     messages = {
         "nofirst": "`1` has zero length and no first element.",
     }
     summary_text = "first element of a list or expression"
 
-    # FIXME: the code and the code for Last are similar and can be DRY'd
     def eval(self, expr, evaluation: Evaluation, expression: Expression):
-        "expression: First[expr__]"
+        "expression: First[expr_]"
+        return eval_first_or_last("First", expr, 0, None, evaluation, expression)
 
-        if isinstance(expr, Atom):
-            if not hasattr(expr, "items"):
-                evaluation.message("First", "normal", Integer1, expression)
-                return
-            expr_len = len(expr.items)
-        else:
-            expr_len = len(expr.elements)
-        if expr_len == 0:
-            evaluation.message("First", "nofirst", expr)
-            return
+    def eval_with_default(
+        self, expr, default, evaluation: Evaluation, expression: Expression
+    ):
+        "expression: First[expr_, default_]"
+        return eval_first_or_last("First", expr, 0, default, evaluation, expression)
 
-        if isinstance(expr, ByteArray):
-            return expr.items[0]
-
-        if expr_len > 2 and expr.head is SymbolSequence:
-            evaluation.message(
-                "First", "argt", SymbolFirst, Integer(expr_len), Integer1, Integer2
-            )
-            return
-
-        first_elem = expr.elements[0]
-
-        if expr.head == SymbolSequence or (
-            not isinstance(expr, ListExpression)
-            and len == 2
-            and isinstance(first_elem, Atom)
-        ):
-            return expr.elements[1]
-
-        return first_elem
+    eval_error = Builtin.generic_argument_error
 
 
 class FirstCase(Builtin):
@@ -1009,6 +986,14 @@ class Last(Builtin):
     >> Last[a + b + c]
      = c
 
+    The default value is ignored when there is a last element:
+    >> Last[{a, b}, x]
+     = b
+
+    The last element of an association is its last value:
+    >> Last[<|1 -> a, 2 -> b|>]
+     = b
+
     However, the first argument must be Nonatomic when there is a single argument:
     >> Last[10]
      : Nonatomic expression expected at position 1 in Last[10].
@@ -1032,37 +1017,23 @@ class Last(Builtin):
     """
 
     attributes = A_HOLD_REST | A_PROTECTED
+    expected_args = (1, 2)
     messages = {
         "nolast": "`1` has zero length and no last element.",
     }
     summary_text = "last element of a list or expression"
 
-    # FIXME: the code and the code for First are similar and can be DRY'd
-    def eval(self, expression: Expression, expr, evaluation: Evaluation):
-        "expression: Last[expr__]"
+    def eval(self, expr, evaluation: Evaluation, expression: Expression):
+        "expression: Last[expr_]"
+        return eval_first_or_last("Last", expr, -1, None, evaluation, expression)
 
-        if isinstance(expr, Atom):
-            if not hasattr(expr, "items"):
-                evaluation.message("First", "normal", Integer1, expression)
-                return
-            expr_len = len(expr.items)
-        else:
-            expr_len = len(expr.elements)
-        if expr_len == 0:
-            evaluation.message("Last", "nolast", expr)
-            return
+    def eval_with_default(
+        self, expr, default, evaluation: Evaluation, expression: Expression
+    ):
+        "expression: Last[expr_, default_]"
+        return eval_first_or_last("Last", expr, -1, default, evaluation, expression)
 
-        if isinstance(expr, ByteArray):
-            # ByteArray or NumericArray, ...
-            return expr.items[-1]
-
-        if expr_len > 2 and expr.head is SymbolSequence:
-            evaluation.message(
-                "Last", "argt", SymbolLast, Integer(expr_len), Integer1, Integer2
-            )
-            return
-
-        return expr.elements[-1]
+    eval_error = Builtin.generic_argument_error
 
 
 class Length(Builtin):
@@ -1550,8 +1521,7 @@ class ReplacePart(Builtin):
             else:
                 position = [position]
             for index, pos in enumerate(position):
-                value = pos.int_value
-                if value is None:
+                if (value := get_int_value(pos)) is None:
                     position = None
                     break
                 else:

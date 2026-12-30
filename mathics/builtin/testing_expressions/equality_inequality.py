@@ -104,7 +104,8 @@ class _ComparisonOperator(_InequalityOperator, ABC):
         # FIXME: perhaps in the future we'll be able to go more directly from self,
         # (e.g., mathics.builtin.testing_expressions.equality_inequality.Less)
         # to its corresponding Symbol name. For now, though we have to go through its name.
-        wanted = OPERATOR_TO_ARGUMENT_MAP[Symbol(self.get_name())]
+        op_name = self.get_name()
+        wanted = OPERATOR_TO_ARGUMENT_MAP[Symbol(op_name)]
         if isinstance(elements[-1], String):
             return None
         for i in range(len(elements) - 1):
@@ -112,7 +113,7 @@ class _ComparisonOperator(_InequalityOperator, ABC):
             if isinstance(x, String):
                 return None
             y = elements[i + 1]
-            c = do_cmp(x, y)
+            c = do_cmp(x, y, evaluation, op_name)
             if c is None:
                 return
             elif c not in wanted:

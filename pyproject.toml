@@ -8,9 +8,6 @@ requires = [
     "cython>=0.15.1; implementation_name!='pypy'",
     # For mathics-generate-json-table
     "Mathics3_Scanner>=10.0.1",
-    # "packaging" is needed for testing the SymPy Version
-    # in PartionsP
-    "packaging",
 
 ]
 build-backend = "setuptools.build_meta"
@@ -22,7 +19,6 @@ dependencies = [
     "mpmath>=1.2.0",
     "numpy>=2.4", # Numpy 1.x is definitely no good
     "palettable",
-    "packaging",
     # Pillow 9.1.0 supports BigTIFF with big-endian byte order.
     # ExampleData image hedy.tif is in this format.
     # Pillow 9.2 handles sunflowers.jpg
@@ -38,7 +34,7 @@ dependencies = [
     "setuptools",
     # Timed-Threads is needed in TimeRemaining[]
     "Timed-Threads",
-    "sympy>=1.13",
+    "sympy>=1.14",
 ]
 license = "GPL-3.0-or-later"
 name = "Mathics3"
@@ -65,7 +61,7 @@ classifiers = [
 dynamic = ["version"]
 
 [project.urls]
-Homepage = "https://mathics.org/"
+Homepage = "https://mathics3.org/"
 Downloads = "https://github.com/Mathics3/mathics-core/releases"
 
 [project.optional-dependencies]

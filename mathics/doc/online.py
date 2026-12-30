@@ -97,7 +97,7 @@ def online_doc_string(
 
     if builtin_class := get_builtin_class(symbol.name, definitions):
         docstr = builtin_class.__doc__
-        title = builtin_class.name
+        title = builtin_class.name or getattr(builtin_class, "__name__", None)
         if docstr is None or title is None:
             return usagetext
         docstr = docstr[docstr.find("<dl>") : (docstr.find("</dl>") + 6)]
