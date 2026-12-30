@@ -813,6 +813,7 @@ System`NestedGreaterGreater
 System`NestedLessLess
 System`NextPrime
 System`NonAssociative
+System`NonCommutativeMultiply
 System`NonNegative
 System`NonPositive
 System`None
