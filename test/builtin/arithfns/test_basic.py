@@ -638,7 +638,7 @@ def test_non_commutative_multiply_format(str_expr, str_expected):
 
 def test_non_commutative_multiply_format_held():
     check_evaluation(
-        'fmtX = 5; fmtF[n_] := n^2; ToString[HoldForm[fmtF[3] ** fmtX], OutputForm]',
+        "fmtX = 5; fmtF[n_] := n^2; ToString[HoldForm[fmtF[3] ** fmtX], OutputForm]",
         '"fmtF[3] ** fmtX"',
         to_string_expr=False,
         to_string_expected=False,
