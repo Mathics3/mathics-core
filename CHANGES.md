@@ -25,6 +25,7 @@ Improve Monomial ordering.
 2.  [\#1049](https://github.com/Mathics3/mathics-core/issues/1049) `BaseForm` displays the base as a subscript in `StandardForm` and `TraditionalForm`.
 3.  `First[expr, def]` and `Last[expr, def]` give `def` only when `expr` has no elements: `First[{a, b}, x]` gives `a`, not `x`. `First` and `Last` of an association give its first and last value
 4.  `SplitBy[{}, f]` gives `{}` instead of failing with a Python `IndexError`.
+5.  Units of two words can be multiplied and divided: `Quantity[5, "nautical mile / hour"]` was reported as an unknown unit.
 
 ## 10.0.1
 

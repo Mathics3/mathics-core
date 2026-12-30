@@ -202,12 +202,12 @@ def normalize_unit_name_with_magnitude(unit: str, magnitude) -> str:
         return str(Q_(magnitude, unit).units)
     except UndefinedUnitError:
         unit = unit.replace(" ", "_")
-        unit.replace("_*", " *")
-        unit.replace("*_", "* ")
-        unit.replace("/_", "/ ")
-        unit.replace("_/", " /")
-        unit.replace("_(", " (")
-        unit.replace(")_", ") ")
+        unit = unit.replace("_*", " *")
+        unit = unit.replace("*_", "* ")
+        unit = unit.replace("/_", "/ ")
+        unit = unit.replace("_/", " /")
+        unit = unit.replace("_(", " (")
+        unit = unit.replace(")_", ") ")
 
     try:
         return str(Q_(magnitude, unit).units)
