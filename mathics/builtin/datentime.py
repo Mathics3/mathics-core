@@ -981,7 +981,8 @@ class DateString(_DateFormat):
                         tmp = tmp.split(" ")
                         tmp = " ".join([s.lstrip("0") for s in tmp[:-1]] + [tmp[-1]])
                     else:
-                        tmp = " ".join([s.lstrip("0") for s in tmp.split(" ")])
+                        # Keep one "0" when the value is zero, e.g. minute "00".
+                        tmp = " ".join([s.lstrip("0") or s[:1] for s in tmp.split(" ")])
             else:
                 tmp = str(p)
 

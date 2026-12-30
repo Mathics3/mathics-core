@@ -156,6 +156,15 @@ def test_numeric(str_expr, msgs, str_expected, fail_msg):
             "19.6 kilogram meter / second ^ 2",
         ),
         (
+            'UnitConvert[Quantity[5, "nautical mile / hour"], "meter / hour"]',
+            "9260 meter / hour",
+        ),
+        (
+            'UnitConvert[Quantity[1, "light year / year"], "meter / second"]',
+            "299792458 meter / second",
+        ),
+        ('Quantity[3, "light year * second"]', "3 light year second"),
+        (
             'UnitConvert[Quantity[2, "Ampere*Second"], "microcoulomb"]',
             "2000000 microcoulomb",
         ),
