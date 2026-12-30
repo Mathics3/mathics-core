@@ -132,7 +132,6 @@ import pytest
             "{0, 1, 2, 3}",
             "number of arguments",
         ),
-      
     ],
 )
 def test_simple_match(str_expr, str_expected, msg):
