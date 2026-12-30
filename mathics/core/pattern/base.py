@@ -67,6 +67,11 @@ class StopGenerator_Pattern(StopGenerator):
     """
 
 
+# Returned by BasePattern.simple_match() when the pattern is not one of the
+# simple ones that it can handle: the general matching algorithm must be used.
+NOT_SIMPLE = object()
+
+
 class BasePattern(ABC):
     """
     This is the base class for Mathics3 Pattern objects.
@@ -289,6 +294,30 @@ class BasePattern(ABC):
         """
         raise NotImplementedError
 
+    def simple_match(self, expression: BaseElement):
+        """
+        Match `expression` without the general algorithm, if the pattern is
+        simple enough: ``f[x_, _Integer, y_, a]`` (the head and the elements
+        are single blanks, possibly named and with a head, or symbols).
+        Return NOT_SIMPLE if it is not, None if the pattern does not match
+        `expression`, or the dictionary of the values of the pattern
+        variables.
+        """
+        return NOT_SIMPLE
+
+    def may_match(self, expression: BaseElement) -> bool:
+        """
+        A cheap test on the shape of `expression` (head, number of
+        elements, symbols found at fixed positions).  It returns False only
+        if the pattern certainly can not match `expression`, whatever the
+        values of the pattern variables or the result of tests and
+        conditions. When in doubt it returns True.
+
+        It lets a rule be discarded without the generators of the full
+        matching algorithm being set up.
+        """
+        return True
+
     def does_match(self, expression: BaseElement, pattern_context: dict) -> bool:
         """returns True if `expression` matches self or we have
         reached the end of the matches, and False if it does not.
@@ -443,6 +472,9 @@ class SymbolPattern(AtomPattern):
     instance in ``__init__``: such methods refer back to the instance,
     and would make every pattern of a Symbol a reference cycle.
     """
+
+    def may_match(self, expression: BaseElement) -> bool:
+        return expression is self.atom
 
     def match(self, expression: BaseElement, pattern_context: dict):
         """Match against a symbol"""

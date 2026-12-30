@@ -382,8 +382,6 @@ class OrderlessExpressionPattern(ExpressionPattern):
 
     def match(self, expression: BaseElement, pattern_context: dict):
         """Try to match the pattern against an Expression"""
-        from mathics.core.atoms.associations import Association
-
         evaluation = pattern_context["evaluation"]
         yield_func = pattern_context["yield_func"]
         vars_dict = pattern_context["vars_dict"]
@@ -414,13 +412,16 @@ class OrderlessExpressionPattern(ExpressionPattern):
             pattern_context["element_index"] = None
             pattern_context["element_count"] = None
 
-            if isinstance(expression, Association):
-                # FIXME: Provide something like this?
-                # try:
-                #     basic_match_association(self, expression, parms)
-                # except (StopGenerator_ExpressionPattern_match, TimeoutInterrupt):
-                #     return
-                expression = expression.expr
+            if not isinstance(expression, Expression):
+                from mathics.core.atoms.associations import Association
+
+                if isinstance(expression, Association):
+                    # FIXME: Provide something like this?
+                    # try:
+                    #     basic_match_association(self, expression, parms)
+                    # except (StopGenerator_ExpressionPattern_match, TimeoutInterrupt):
+                    #     return
+                    expression = expression.expr
 
             if isinstance(expression, Expression):
                 try:

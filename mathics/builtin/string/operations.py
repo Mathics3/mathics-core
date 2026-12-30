@@ -830,6 +830,9 @@ class StringTake(Builtin):
       <dt>'StringTake'["$string$", {$m$, $n$, $s$}]
       <dd>gives characters $m$ through $n$ in steps of $s$.
 
+      <dt>'StringTake'["$string$", {$spec_1$, $spec_2$, ...}]
+      <dd>gives the list of results for each of the $spec_i$.
+
       <dt>'StringTake'[{$s_1$, $s_2$, ...}, $spec$]
       <dd>gives the list of results for each of the $si$.
     </dl>
@@ -850,6 +853,10 @@ class StringTake(Builtin):
     Take the last 2 characters from several strings:
     >> StringTake[{"abcdef", "stuv", "xyzw"}, -2]
      = {ef, uv, zw}
+
+    Take several parts of a string:
+    >> StringTake["abcdef", {{1, 2}, {4}, -1}]
+     = {ab, d, f}
 
     StringTake also supports standard sequence specifications
     >> StringTake["abcdef", All]
@@ -875,6 +882,19 @@ class StringTake(Builtin):
         if result is None:
             evaluation.message("StringTake", "strse", Integer1, string)
             return
+
+        # {m, n} is a range, but a list that contains lists, such as
+        # {{m1, n1}, {m2, n2}}, is a list of sequence specifications.
+        if isinstance(seqspec, ListExpression) and any(
+            isinstance(spec, ListExpression) for spec in seqspec.elements
+        ):
+            parts = []
+            for spec in seqspec.elements:
+                part = self.eval(string, spec, evaluation)
+                if part is None:
+                    return
+                parts.append(part)
+            return ListExpression(*parts)
 
         if isinstance(seqspec, Integer):
             pos = seqspec.int_value

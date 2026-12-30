@@ -102,15 +102,6 @@ import pytest
             "{3, 7}",
             "Cases with a simple pattern",
         ),
-    ],
-)
-def test_simple_match(str_expr, str_expected, msg):
-    check_evaluation(str_expr, str_expected, failure_message=msg)
-
-
-@pytest.mark.parametrize(
-    ("str_expr", "str_expected", "msg"),
-    [
         (
             "ClearAll[sm]; sm[x___] := {x}; {sm[], sm[1], sm[1, 2]}",
             "{{}, {1}, {1, 2}}",
@@ -141,6 +132,16 @@ def test_simple_match(str_expr, str_expected, msg):
             "{0, 1, 2, 3}",
             "number of arguments",
         ),
+      
+    ],
+)
+def test_simple_match(str_expr, str_expected, msg):
+    check_evaluation(str_expr, str_expected, failure_message=msg)
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected", "msg"),
+    [
         ("a b c d e", "a b c d e", "Times with no change"),
         ("Times[]", "1", "empty Times"),
         ("Plus[a]", "a", "Plus with a single argument"),
