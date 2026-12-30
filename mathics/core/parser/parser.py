@@ -298,7 +298,7 @@ class Parser:
                 break
             elif tag == "END":
                 self.get_more_input(token.pos)
-            elif tag == "LinearSyntaxStar":
+            elif tag == "LinearSyntaxStar" and result is None:
                 self.consume()
                 new_result = self.parse_box_escape(token, precedence)
             elif result is None and tag != "END":
@@ -485,11 +485,11 @@ class Parser:
                 new_result = method(result, token, precedence)
                 self.box_depth = old_depth
             elif (
-                tag not in self.halt_tags
+                tag in box_operators
+                and tag not in self.halt_tags
                 and flat_binary_operators["Times"] >= precedence
             ):
-                if tag in box_operators:
-                    new_result = self.parse_box_operator(result, token, precedence)
+                new_result = self.parse_box_operator(result, token, precedence)
             else:
                 new_result = None
             if new_result is None:

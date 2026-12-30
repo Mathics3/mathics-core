@@ -155,6 +155,24 @@ def test_box_escape_input_parsing():
             (2, 7),
             r"A number can't be used for a \* input",
         ),
+        (
+            r"\(x + \*F[y]\)",
+            'RowBox[List["x", "+", F[y]]]',
+            tuple(),
+            r"What comes before a \* input is kept",
+        ),
+        (
+            r"\(\*F[x]+g[y]\)",
+            'RowBox[List[F[x], "+", "g", "[", "y", "]"]]',
+            tuple(),
+            r"What comes after a \* input is parsed as box items",
+        ),
+        (
+            r"\(\*F[x] \*g[y]\)",
+            "RowBox[List[F[x], g[y]]]",
+            tuple(),
+            r"Two consecutive \* inputs",
+        ),
         # TODO later:
         # (r'\(\*F\)', None, 'Syntax::syntyp: \\ operators can only be used between \\( \\).\n\nSyntax::sntxf: "\\(\\*F" cannot be followed by "\\) //Hold//FullForm".'),
         # (r'\(\*+\)', None, r'Syntax::sntxf: "\(\*" cannot be followed by "+\) //Hold//FullForm".'),
