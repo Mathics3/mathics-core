@@ -164,10 +164,10 @@ class _Pad(Builtin):
             )
 
             if len(padding_margin) > len(padding_main):
-                padding_main = []
                 new_elements = clip(
                     new_elements, -(len(padding_margin) - len(padding_main)), mode
                 )
+                padding_main = []
             elif len(padding_margin) > 0:
                 padding_main = clip(padding_main, -len(padding_margin), mode)
         else:
