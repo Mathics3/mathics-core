@@ -38,6 +38,30 @@ import pytest
             None,
         ),
         (
+            'StringTake["abcdef", {{1, 2}, {3, 4}}]',
+            None,
+            "{ab, cd}",
+            "list of ranges",
+        ),
+        (
+            'StringTake["abcdef", {{2}, 3, -2, {1, -1, 2}}]',
+            None,
+            "{b, abc, ef, ace}",
+            "list of different sequence specifications",
+        ),
+        (
+            'StringTake[{"abcd", "wxyz"}, {{1, 2}, {-1}}]',
+            None,
+            "{{ab, d}, {wx, z}}",
+            "list of strings and list of sequence specifications",
+        ),
+        (
+            'StringTake["abc", {{1, 2}, {3, 5}}]',
+            ('Cannot take positions 3 through 5 in "abc".',),
+            "StringTake[abc, {{1, 2}, {3, 5}}]",
+            "one of the ranges is out of bounds",
+        ),
+        (
             r"StringTake[]",
             ["StringTake called with 0 arguments; 2 arguments are expected."],
             "StringTake[]",

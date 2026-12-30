@@ -27,6 +27,7 @@ Improve Monomial ordering.
 4.  `SplitBy[{}, f]` gives `{}` instead of failing with a Python `IndexError`.
 5.  `DateString` with `"HourShort"`, `"Hour24Short"`, `"MinuteShort"` or `"SecondShort"` gives `0` when the value is zero, not an empty string
 6.  Units of two words can be multiplied and divided: `Quantity[5, "nautical mile / hour"]` was reported as an unknown unit.
+7.  `StringTake["string", {spec1, spec2, ...}]` gives the list of substrings instead of failing with a Python `AttributeError`.
 
 ## 10.0.1
 
