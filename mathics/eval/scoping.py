@@ -4,16 +4,28 @@ Evaluation module corresponding to builtin functions in mathics.builtins.scoping
 
 import re
 from enum import Enum, auto
-from typing import Dict, Optional
+from typing import Callable, Dict, Final, Optional
 
-from mathics.core.atoms import String
-from mathics.core.definitions import Definitions
-from mathics.core.element import fully_qualified_symbol_name
+from mathics.core.atoms import Integer, String
+from mathics.core.definitions import Definitions, rhs_conditions
+from mathics.core.element import BaseElement, fully_qualified_symbol_name
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
+from mathics.core.interrupt import EvaluationInterrupt
 from mathics.core.list import ListExpression
-from mathics.core.symbols import Symbol
-from mathics.core.systemsymbols import SymbolList, SymbolSet
+from mathics.core.rules import RuleApplicationFailed
+from mathics.core.symbols import Symbol, SymbolTrue
+from mathics.core.systemsymbols import (
+    SymbolCompoundExpression,
+    SymbolCondition,
+    SymbolList,
+    SymbolModule,
+    SymbolSet,
+    SymbolWith,
+)
+
+# See eval_Module.
+RELEASE_BUDGET: Final[int] = 1000
 
 
 def dynamic_scoping(func, vars, evaluation: Evaluation):
@@ -231,6 +243,133 @@ def release_module_variables(
     return True
 
 
+def eval_Module(
+    vars: BaseElement,
+    expr: BaseElement,
+    evaluation: Evaluation,
+    evaluate: Optional[Callable] = None,
+):
+    """
+    Evaluate ``Module[vars, expr]``. `evaluate`, if it is given, is what is
+    done with `expr`, once it has its local variables, instead of just
+    evaluating it.
+    """
+    if evaluate is None:
+
+        def evaluate(body):
+            return body.evaluate(evaluation)
+
+    scoping_vars = get_scoping_vars(vars, "Module", evaluation)
+    definitions = evaluation.definitions
+    replace = {}
+    number = Symbol("$ModuleNumber").evaluate(evaluation).int_value
+    if number is None:
+        number = 1
+    definitions.set_ownvalue("$ModuleNumber", Integer(number + 1))
+    for name, new_def in scoping_vars:
+        new_name = "%s$%d" % (name, number)
+        if new_def is not None:
+            definitions.set_ownvalue(new_name, new_def.copy())
+        replace[name] = Symbol(new_name)
+    new_expr = expr.replace_vars(replace)
+
+    # The local variables that nothing references once the Module is
+    # done (or aborted) are removed, so that their values do not stay
+    # in the session. Deciding means walking what the Module returns
+    # and the definitions it changed: a Module inside another one gives
+    # up when that is more than RELEASE_BUDGET expressions, and leaves
+    # its variables to the enclosing Module, so that a large value
+    # built by nested Modules is walked once and not once per level.
+    nested = definitions.change_tracking_open()
+    deferred = definitions.deferred_module_variables
+    deferred_start = len(deferred)
+    token = definitions.begin_change_tracking()
+    results = []
+    try:
+        result = evaluate(new_expr)
+        results.append(result)
+        return result
+    except EvaluationInterrupt as exc:
+        # Return, Throw, ... carry a value out of the Module.
+        results.extend(
+            value
+            for value in (
+                getattr(exc, "expr", None),
+                getattr(exc, "value", None),
+                getattr(exc, "tag", None),
+            )
+            if value is not None
+        )
+        raise
+    finally:
+        changed = definitions.end_change_tracking(token)
+        names = [symbol.name for symbol in replace.values()]
+        names.extend(deferred[deferred_start:])
+        del deferred[deferred_start:]
+        if not release_module_variables(
+            definitions,
+            names,
+            changed,
+            results,
+            RELEASE_BUDGET if nested else None,
+        ):
+            deferred.extend(names)
+
+
+def eval_conditional_rhs(
+    expr: BaseElement, evaluation: Evaluation, evaluate_body: bool
+) -> Optional[BaseElement]:
+    """
+    What a rule gives when its right-hand side `expr` has a condition inside a
+    scoping construct, or after other statements (see
+    ``mathics.core.definitions.rhs_conditions()``)::
+
+        f[x_] := Module[{y}, y = g[x]; y + 1 /; y > 0]
+
+    The local variables are set and the statements are evaluated, once, to
+    decide whether the rule applies. If the condition is not True,
+    RuleApplicationFailed is raised, so that the next rule is tried.
+    Otherwise return the value: ``y$1 + 1`` here, as in WMA.
+
+    The value is evaluated only if `evaluate_body` is True, or if it is
+    inside a ``Block``, whose variables lose their values at the end. The
+    evaluation loop asks for it: it would evaluate the value next anyway, and
+    so the variables of a ``Module`` that are not needed can be released.
+    """
+    while isinstance(expr, Expression):
+        if expr.has_form(SymbolCondition, 2):
+            expr, test = expr.elements
+            if test.evaluate(evaluation) is not SymbolTrue:
+                raise RuleApplicationFailed()
+            continue
+        if next(rhs_conditions(expr), None) is None:
+            break
+        if expr.head is SymbolCompoundExpression:
+            for statement in expr.elements[:-1]:
+                statement.evaluate(evaluation)
+            expr = expr.elements[-1]
+            continue
+        variables, body = expr.elements
+        if expr.head is SymbolWith:
+            expr = body.replace_vars(
+                dict(get_scoping_vars(variables, "With", evaluation))
+            )
+        elif expr.head is SymbolModule:
+            return eval_Module(
+                variables,
+                body,
+                evaluation,
+                lambda new: eval_conditional_rhs(new, evaluation, evaluate_body),
+            )
+        else:  # Block
+            return dynamic_scoping(
+                lambda ev: eval_conditional_rhs(body, ev, True),
+                dict(get_scoping_vars(variables, "Block", evaluation)),
+                evaluation,
+            )
+    return expr.evaluate(evaluation) if evaluate_body else expr
+
+
 def eval_contexts(definitions: Definitions) -> ListExpression:
     """
     Corresponding eval routine (sans builtin class boilerplate) for Context[]
@@ -272,6 +411,7 @@ def get_scoping_vars(var_list, msg_symbol="", evaluation=None):
     scoping_vars = set()
     for var in vars:
         var_name = None
+        new_def = None
         if var.has_form(SymbolSet, 2):
             var_name = var.elements[0].get_name()
             new_def = var.elements[1]

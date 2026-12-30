@@ -11,7 +11,6 @@ import re
 from collections import defaultdict
 from typing import TYPE_CHECKING, Dict, List, Optional, Sequence, Set, Tuple, Union
 from collections.abc import Hashable, Iterable, Iterator, Sequence
-from itertools import chain, islice, pairwise
 from typing import Optional
 
 from mathics_scanner.tokeniser import full_names_pattern
@@ -27,6 +26,7 @@ from mathics.core.symbols import Atom, Symbol, SymbolList, strip_context
 from mathics.core.systemsymbols import (
     BLANK_PATTERN_HEADS,
     SymbolBlock,
+    SymbolCompoundExpression,
     SymbolCondition,
     SymbolDirectedInfinity,
     SymbolHoldPattern,
@@ -1214,23 +1214,29 @@ def rhs_conditions(replace: BaseElement) -> Iterator[BaseElement]:
     """
     The tests of the ``Condition``s that make a rule with right-hand side
     `replace` conditional: ``rhs /; test``, also when it is the body of a
-    scoping construct, as in ``With[vars, rhs /; test]``. In that case the
-    whole construct is kept around the test, since the test may depend on
-    the local variables.
+    scoping construct, as in ``With[vars, rhs /; test]``, or the last of
+    several statements, as in ``Module[vars, statement; rhs /; test]``. In
+    that case the whole construct is kept around the test, since the test may
+    depend on the local variables and on the statements.
     """
-    scopes: list[tuple[BaseElement, BaseElement]] = []
+    # The head and the elements before the last one of what is around `replace`.
+    scopes: list[tuple[BaseElement, tuple]] = []
     while True:
         if not isinstance(replace, Expression):
             return
         if replace.has_form(SymbolCondition, 2):
             test = replace.elements[1]
-            for head, variables in reversed(scopes):
-                test = Expression(head, variables, test)
+            for head, leading in reversed(scopes):
+                test = Expression(head, *leading, test)
             yield test
             replace = replace.elements[0]
-        elif any(replace.has_form(head, 2) for head in SCOPING_HEADS):
-            scopes.append((replace.get_head(), replace.elements[0]))
-            replace = replace.elements[1]
+        elif (
+            any(replace.has_form(head, 2) for head in SCOPING_HEADS)
+            or replace.head is SymbolCompoundExpression
+            and replace.elements
+        ):
+            scopes.append((replace.head, replace.elements[:-1]))
+            replace = replace.elements[-1]
         else:
             return
 
@@ -1368,17 +1374,6 @@ LITERAL_APPENDED = "literal appended"
 INSERTED = "inserted"
 
 
-def _argument_kinds(pattern, arity: int) -> tuple:
-    """
-    What the pattern of a rule with `arity` arguments says about each of them,
-    see ``mathics.core.pattern.specificity.signature()``.
-    """
-    from mathics.core.pattern.specificity import signature
-
-    sig = signature(pattern)
-    return sig[2] if sig is not None else (None,) * arity
-
-
 def _position_of(values: list[BaseRule], rule: BaseRule, start: int = 0) -> int | None:
     """The position of the very object `rule` in `values`, from `start` on."""
     for position in range(start, len(values)):
@@ -1483,12 +1478,7 @@ class OverlapGroups:
         return literal_key(core.expr)
 
     def _add(self, rule: BaseRule) -> None:
-        from mathics.core.pattern.specificity import (
-            SignatureIndex,
-            overlap_key,
-            repeats_variables,
-            signature,
-        )
+        from mathics.core.pattern.specificity import LessSpecificIndex, overlap_key
 
         identity = rule_identity(rule)
         if identity is not None:
@@ -1496,21 +1486,17 @@ class OverlapGroups:
         if self._is_literal(rule):
             self.literal.setdefault(self._literal_key(rule), []).append(rule)
             return
-        # No rule can be more specific than one with a repeated variable, so
-        # it is never looked for when a new rule is compared.
-        if repeats_variables(rule.pattern):
-            return
         key = overlap_key(rule.pattern)
         if key is None:
             self.catch_all.append(rule)
         else:
             index = self.nonliteral.get(key)
             if index is None:
-                index = self.nonliteral[key] = SignatureIndex(key[1])
-            index.add(rule, _argument_kinds(rule.pattern, key[1]))
+                index = self.nonliteral[key] = LessSpecificIndex()
+            index.add(rule)
 
     def _remove(self, rule: BaseRule) -> None:
-        from mathics.core.pattern.specificity import overlap_key, signature
+        from mathics.core.pattern.specificity import overlap_key
 
         identity = rule_identity(rule)
         if identity is not None:
@@ -1524,7 +1510,7 @@ class OverlapGroups:
         else:
             index = self.nonliteral.get(key)
             if index is not None:
-                index.remove(rule, _argument_kinds(rule.pattern, key[1]))
+                index.remove(rule)
 
     @staticmethod
     def _discard(bucket: Optional[list], rule: BaseRule) -> None:
@@ -1544,7 +1530,6 @@ class OverlapGroups:
             MORE_SPECIFIC,
             compatible,
             overlap_key,
-            repeats_variables,
             signature,
         )
 
@@ -1558,18 +1543,10 @@ class OverlapGroups:
             region_start, region_end = self.n_literals, len(values)
             key = overlap_key(pattern)
             if key is None:
-                candidates = [
-                    value
-                    for value in values[region_start:]
-                    if not repeats_variables(value.pattern)
-                ]
+                candidates = values[region_start:]
             else:
                 index = self.nonliteral.get(key)
-                found = (
-                    []
-                    if index is None
-                    else index.candidates(_argument_kinds(pattern, key[1]))
-                )
+                found = [] if index is None else index.candidates(pattern)
                 candidates = found + self.catch_all
 
         # A rule with the same identity is replaced, whichever kind of pattern
@@ -1600,10 +1577,6 @@ class OverlapGroups:
         # literal, so only the rules in the same region matter.
         before = set()
         sig = signature(pattern)
-        # A pattern with a repeated variable is never more specific than
-        # another one, so there is nothing to look for.
-        if repeats_variables(pattern):
-            candidates = []
         for existing in candidates:
             if not compatible(sig, signature(existing.pattern)):
                 continue

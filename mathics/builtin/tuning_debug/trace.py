@@ -29,10 +29,11 @@ from mathics.core.attributes import A_HOLD_ALL, A_HOLD_ALL_COMPLETE, A_PROTECTED
 from mathics.core.builtin import Builtin, Predefined
 from mathics.core.convert.python import from_bool, from_python
 from mathics.core.definitions import Definitions
+from mathics.core.element import BaseElement
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
-from mathics.core.rules import FunctionApplyRule
+from mathics.core.rules import BaseRule, FunctionApplyRule
 from mathics.core.symbols import (
     Symbol,
     SymbolFalse,
@@ -45,7 +46,12 @@ SymbolTableForm = Symbol("System`TableForm")
 
 
 def traced_apply_function(
-    self, expression, vars, options: dict, evaluation: Evaluation
+    self,
+    expression: BaseElement,
+    vars: dict,
+    options: dict,
+    evaluation: Evaluation,
+    evaluate_body: bool = False,
 ):
     if options and self.check_options:
         if not self.check_options(options, evaluation):

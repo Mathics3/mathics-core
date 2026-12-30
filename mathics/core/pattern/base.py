@@ -11,6 +11,7 @@ from functools import cached_property
 from itertools import chain
 from typing import (
     TYPE_CHECKING,
+    Any,
     Callable,
     Dict,
     Optional,
@@ -294,11 +295,12 @@ class BasePattern(ABC):
         """
         raise NotImplementedError
 
-    def simple_match(self, expression: BaseElement):
+    def simple_match(self, expression: BaseElement, first_only: bool = False):
         """
         Match `expression` without the general algorithm, if the pattern is
         simple enough: ``f[x_, _Integer, y_, a]`` (the head and the elements
-        are single blanks, possibly named and with a head, or symbols).
+        are single blanks, possibly named and with a head, or symbols), or
+        ``f[x___]`` when only the first solution is needed (`first_only`).
         Return NOT_SIMPLE if it is not, None if the pattern does not match
         `expression`, or the dictionary of the values of the pattern
         variables.
@@ -570,6 +572,63 @@ class ExpressionPattern(BasePattern):
 
     def __repr__(self):
         return f"<ExpressionPattern: {self.expr}>"
+
+    # Plan used by simple_sequence_match(), computed when first needed:
+    # False or (head symbol, variable name or None, minimum number of
+    # elements).
+    _sequence_plan: Any = None
+
+    def _compute_sequence_plan(self):
+        from mathics.builtin.patterns.basic import BlankNullSequence, BlankSequence
+        from mathics.builtin.patterns.composite import Pattern
+
+        if self.isliteral or type(self.head) is not SymbolPattern:
+            return False
+        if len(self.elements) != 1:
+            return False
+        element = self.elements[0]
+        name = None
+        if type(element) is Pattern:
+            name = element.varname
+            element = element.pattern
+        kind = type(element)
+        if kind is not BlankSequence and kind is not BlankNullSequence:
+            return False
+        if element.target_head is not None:
+            return False
+        return (self.head.atom, name, 1 if kind is BlankSequence else 0)
+
+    def simple_sequence_match(self, expression: BaseElement, first_only: bool):
+        """
+        simple_match() for the patterns ``f[x___]`` and ``f[x__]`` (with
+        or without a name). The general algorithm yields then, first, the
+        elements of `expression` as ``Sequence[...]`` (the element itself
+        if there is just one), in the order of the expression; and, for
+        a Flat or Orderless head, more solutions later, which only count
+        if all the solutions are asked for. As OneIdentity matches only
+        patterns with optional elements, it does not matter here.
+        """
+        if not first_only:
+            return NOT_SIMPLE
+        plan = self._sequence_plan
+        if plan is None:
+            plan = self._sequence_plan = self._compute_sequence_plan()
+        if plan is False:
+            return NOT_SIMPLE
+        head, name, min_count = plan
+        if not isinstance(expression, Expression) or expression.head is not head:
+            return NOT_SIMPLE
+        elements = expression.elements
+        count = len(elements)
+        if count < min_count:
+            return None
+        if name is None:
+            return {}
+        if count == 1:
+            return {name: elements[0]}
+        sequence = Expression(SymbolSequence, *elements)
+        sequence.pattern_sequence = True
+        return {name: sequence}
 
     def get_wrappings(self, yield_func: Callable, items: Tuple, pattern_context: dict):
         """
