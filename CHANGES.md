@@ -26,6 +26,7 @@ Improve Monomial ordering.
 3.  `First[expr, def]` and `Last[expr, def]` give `def` only when `expr` has no elements: `First[{a, b}, x]` gives `a`, not `x`. `First` and `Last` of an association give its first and last value
 4.  `SplitBy[{}, f]` gives `{}` instead of failing with a Python `IndexError`.
 5.  `DateString` with `"HourShort"`, `"Hour24Short"`, `"MinuteShort"` or `"SecondShort"` gives `0` when the value is zero, not an empty string
+6.  Units of two words can be multiplied and divided: `Quantity[5, "nautical mile / hour"]` was reported as an unknown unit.
 
 ## 10.0.1
 
