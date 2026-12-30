@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Symbols for some (but not all) Mathics3 primitive names
 
@@ -13,6 +12,7 @@ defined. Over time, as we find more uses of these, they are sometimes
 moved here.
 
 """
+
 from typing import Final
 
 from mathics.core.symbols import Symbol, symbol_set
@@ -52,12 +52,14 @@ SymbolBackground: Final[Symbol] = Symbol("Sytem`Background")
 SymbolBaseForm: Final[Symbol] = Symbol("System`BaseForm")
 SymbolBaseStyle: Final[Symbol] = Symbol("System`BaseStyle")
 SymbolBaselinePosition: Final[Symbol] = Symbol("System`BaselinePosition")
+SymbolBinaryWrite: Final[Symbol] = Symbol("System`BinaryWrite")
 SymbolBinomial: Final[Symbol] = Symbol("System`Binomial")
 SymbolBlack: Final[Symbol] = Symbol("System`Black")
 SymbolBlank: Final[Symbol] = Symbol("System`Blank")
 SymbolBlankNullSequence: Final[Symbol] = Symbol("System`BlankNullSequence")
 SymbolBlankSequence: Final[Symbol] = Symbol("System`BlankSequence")
 SymbolBlend: Final[Symbol] = Symbol("System`Blend")
+SymbolBlock: Final[Symbol] = Symbol("System`Block")
 SymbolBooleans: Final[Symbol] = Symbol("System`Booleans")
 SymbolBoxForms: Final[Symbol] = Symbol("System`$BoxForms")
 SymbolBoxRatios: Final[Symbol] = Symbol("System`BoxRatios")
@@ -195,6 +197,7 @@ SymbolInputStream: Final[Symbol] = Symbol("System`InputStream")
 SymbolInset: Final[Symbol] = Symbol("System`Inset")
 SymbolInsetBox: Final[Symbol] = Symbol("System`InsetBox")
 SymbolInteger: Final[Symbol] = Symbol("System`Integer")
+SymbolIntegerQ: Final[Symbol] = Symbol("System`IntegerQ")
 SymbolIntegers: Final[Symbol] = Symbol("System`Integers")
 SymbolIntegrate: Final[Symbol] = Symbol("System`Integrate")
 SymbolInterpretationBox: Final[Symbol] = Symbol("System`InterpretationBox")
@@ -213,6 +216,7 @@ SymbolLine: Final[Symbol] = Symbol("System`Line")
 SymbolLine3DBox: Final[Symbol] = Symbol("System`Line3DBox")
 SymbolLineBox: Final[Symbol] = Symbol("System`LineBox")
 SymbolList: Final[Symbol] = Symbol("System`List")
+SymbolListQ: Final[Symbol] = Symbol("System`ListQ")
 SymbolLog: Final[Symbol] = Symbol("System`Log")
 SymbolLog10: Final[Symbol] = Symbol("System`Log10")
 SymbolLogPlot: Final[Symbol] = Symbol("System`LogPlot")
@@ -240,6 +244,7 @@ SymbolMessages: Final[Symbol] = Symbol("System`Messages")
 SymbolMethod: Final[Symbol] = Symbol("System`Method")
 SymbolMinus: Final[Symbol] = Symbol("System`Minus")
 SymbolMissing: Final[Symbol] = Symbol("System`Missing")
+SymbolModule: Final[Symbol] = Symbol("System`Module")
 SymbolN: Final[Symbol] = Symbol("System`N")
 SymbolNIntegrate: Final[Symbol] = Symbol("System`NIntegrate")
 SymbolNValues: Final[Symbol] = Symbol("System`NValues")
@@ -434,6 +439,7 @@ SymbolViewVector: Final[Symbol] = Symbol("System`ViewVector")
 SymbolViewVertical: Final[Symbol] = Symbol("System`ViewVertical")
 SymbolWhitespace: Final[Symbol] = Symbol("System`Whitespace")
 SymbolWhitespaceCharacter: Final[Symbol] = Symbol("System`WhitespaceCharacter")
+SymbolWith: Final[Symbol] = Symbol("System`With")
 SymbolWord: Final[Symbol] = Symbol("System`Word")
 SymbolWordBoundary: Final[Symbol] = Symbol("System`WordBoundary")
 SymbolWordCharacter: Final[Symbol] = Symbol("System`WordCharacter")

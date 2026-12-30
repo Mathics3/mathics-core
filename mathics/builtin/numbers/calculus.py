@@ -23,6 +23,7 @@ from mathics.core.atoms import (
     Integer10,
     IntegerM1,
     Number,
+    PrecisionReal,
     Rational,
     Real,
     String,
@@ -92,6 +93,9 @@ from mathics.eval.numbers.calculus.integrators import (
     decompose_domain,
     eval_D_to_Integral,
 )
+from mathics.eval.numbers.calculus.projective_integrator import (
+    eval_projective_integrate,
+)
 from mathics.eval.numbers.calculus.series import (
     build_series,
     series_derivative,
@@ -99,10 +103,6 @@ from mathics.eval.numbers.calculus.series import (
     series_times_series,
 )
 from mathics.format.form_rule.calculus import format_series
-
-# These should be used in lower-level formatting
-SymbolDifferentialD = Symbol("System`DifferentialD")
-SymbolIntegral = Symbol("System`Integral")
 
 
 # Maybe this class should be in a module "mathics.builtin.domains" or something like that
@@ -153,7 +153,7 @@ class D(SympyFunction):
     >> D[Cos[t], {t, 2}]
      = -Cos[t]
 
-    Unknown variables are treated as constant:
+    Unknown variables are treated as constants:
     >> D[y, x]
      = 0
     >> D[x, x]
@@ -171,9 +171,9 @@ class D(SympyFunction):
 
     Chain rule:
     >> D[f[2x+1, 2y, x+y], x]
-     = 2 Derivative[1, 0, 0][f][1 + 2 x, 2 y, x + y] + Derivative[0, 0, 1][f][1 + 2 x, 2 y, x + y]
+     = Derivative[0, 0, 1][f][1 + 2 x, 2 y, x + y] + 2 Derivative[1, 0, 0][f][1 + 2 x, 2 y, x + y]
     >> D[f[x^2, x, 2y], {x,2}, y] // Expand
-     = 8 x Derivative[1, 1, 1][f][x ^ 2, x, 2 y] + 8 x ^ 2 Derivative[2, 0, 1][f][x ^ 2, x, 2 y] + 2 Derivative[0, 2, 1][f][x ^ 2, x, 2 y] + 4 Derivative[1, 0, 1][f][x ^ 2, x, 2 y]
+     = 2 Derivative[0, 2, 1][f][x ^ 2, x, 2 y] + 4 Derivative[1, 0, 1][f][x ^ 2, x, 2 y] + 8 x Derivative[1, 1, 1][f][x ^ 2, x, 2 y] + 8 x ^ 2 Derivative[2, 0, 1][f][x ^ 2, x, 2 y]
 
     Compute the gradient vector of a function:
     >> D[x ^ 3 * Cos[y], {{x, y}}]
@@ -457,8 +457,8 @@ class Derivative(PostfixOperator, SympyFunction):
                       then their occurrences are replaced by `nothing`. Therefore, if the resulting expression
                       is free of `nothing`, then we can use the result. Otherwise, the rule does not work.
 
-                      Differently from `True` and  `False`, `List` does not produce an infinite recurrence,
-                      but since is a protected symbol, the following test produces error messages.
+                      Unlike `True` and  `False`, `List` does not produce an infinite recurrence,
+                      but since it is a protected symbol, the following test produces error messages.
                       Let's put this inside Quiet to avoid the warnings.
                      *)
                     Quiet[Unprotect[f];
@@ -835,7 +835,7 @@ class FindMinimum(_BaseFinder):
     >> Quiet[FindMinimum[phi[x]-x,{x, 1.2}, Method->"Newton"]]
      = {-0.5, {x ⇾ 1.00001}}
     >> Clear[phi];
-    For a not so well behaving function, the result can be less accurate:
+    For a not-so-well-behaved function, the result can be less accurate:
     >> FindMinimum[Exp[-1/x^2]+1., {x,1.2}, MaxIterations->2]
      : The maximum number of iterations was exceeded. The result might be inaccurate.
      =  ...
@@ -886,7 +886,7 @@ class FindRoot(_BaseFinder):
      = {x ⇾ 0.866815}
 
     'FindRoot' has attribute 'HoldAll' and effectively uses 'Block' to localize $x$.
-    However, in the result $x$ will eventually still be replaced by its value.
+    However, in the result, $x$ will eventually still be replaced by its value.
     >> x = "I am the result!";
     >> FindRoot[Tan[x] + Sin[x] == Pi, {x, 1}]
      = {I am the result! ⇾ 1.14911}
@@ -992,7 +992,7 @@ class Integrate(SympyFunction):
 
     Integrate trigonometric functions:
     >> Integrate[Sin[x] ^ 5, x]
-     = Cos[x] (-1 - Cos[x] ^ 4 / 5 + 2 Cos[x] ^ 2 / 3)
+     = Cos[x] (-1 + 2 Cos[x] ^ 2 / 3 - Cos[x] ^ 4 / 5)
 
     Definite integrals:
     >> Integrate[x ^ 2 + x, {x, 1, 3}]
@@ -1002,7 +1002,7 @@ class Integrate(SympyFunction):
 
     Some other integrals:
     >> Integrate[1 / (1 - 4 x + x^2), x]
-     = Sqrt[3] (Log[-2 - Sqrt[3] + x] - Log[-2 + Sqrt[3] + x]) / 6
+     = Sqrt[3] (-Log[-2 + Sqrt[3] + x] + Log[-2 - Sqrt[3] + x]) / 6
     >> Integrate[4 Sin[x] Cos[x], x]
      = 2 Sin[x] ^ 2
 
@@ -1027,13 +1027,13 @@ class Integrate(SympyFunction):
      = MachinePrecision
 
     >> Integrate[ArcSin[x / 3], x]
-     = x ArcSin[x / 3] + Sqrt[9 - x ^ 2]
+     = Sqrt[9 - x ^ 2] + x ArcSin[x / 3]
 
     >> Integrate[f'[x], {x, a, b}]
-     = f[b] - f[a]
+     = -f[a] + f[b]
     and,
     >> D[Integrate[f[u, x],{u, a[x], b[x]}], x]
-     = Integrate[Derivative[0, 1][f][u, x], {u, a[x], b[x]}] + f[b[x], x] b'[x] - f[a[x], x] a'[x]
+     = Integrate[Derivative[0, 1][f][u, x], {u, a[x], b[x]}] - f[a[x], x] a'[x] + f[b[x], x] b'[x]
     >> N[Integrate[Sin[Exp[-x^2 /2 ]],{x,1,2}]]
      = 0.330804
     """
@@ -1128,8 +1128,10 @@ class Integrate(SympyFunction):
             else:
                 vars.append((x, a, b))
         try:
+            proj_result = eval_projective_integrate(f_sympy, vars)
+            if proj_result is not None:
+                return from_sympy(proj_result)
             sympy_result = tracing.run_sympy(sympy.integrate, f_sympy, *vars)
-            pass
         except sympy.PolynomialError:
             return
         except ValueError:
@@ -1333,7 +1335,7 @@ class Limit(Builtin):
         except sympy.PoleError:
             pass
         except RuntimeError:
-            # Bug in Sympy: RuntimeError: maximum recursion depth exceeded
+            # Bug in SymPy: RuntimeError: maximum recursion depth exceeded
             # while calling a Python object
             pass
         except NotImplementedError:
@@ -1686,7 +1688,7 @@ class Root(SympyFunction):
 
     Roots that can't be represented by radicals:
     >> Root[#1 ^ 5 + 2 #1 + 1&, 2]
-     = Root[1 + #1 ^ 5 + 2 #1&, 2]
+     = Root[1 + 2 #1 + #1 ^ 5&, 2]
     """
 
     messages = {
@@ -1761,9 +1763,9 @@ class RootSum(SympyFunction):
 
     Integrating a rational function of any order:
      >> Integrate[1/(x^5 + 11 x + 1), {x, 1, 3}]
-      = RootSum[-1 - 212960 #1 ^ 3 - 9680 #1 ^ 2 - 165 #1 + 41232181 #1 ^ 5&, (Log[3749971 - 3512322106304 #1 ^ 4 + 453522741 #1 + 16326568676 #1 ^ 2 + 79825502416 #1 ^ 3] - 4 Log[5]) #1&] - RootSum[-1 - 212960 #1 ^ 3 - 9680 #1 ^ 2 - 165 #1 + 41232181 #1 ^ 5&, (Log[3748721 - 3512322106304 #1 ^ 4 + 453522741 #1 + 16326568676 #1 ^ 2 + 79825502416 #1 ^ 3] - 4 Log[5]) #1&]
+      = -RootSum[-1 - 165 #1 - 9680 #1 ^ 2 - 212960 #1 ^ 3 + 41232181 #1 ^ 5&, (-4 Log[5] + Log[3748721 + 453522741 #1 + 16326568676 #1 ^ 2 + 79825502416 #1 ^ 3 - 3512322106304 #1 ^ 4]) #1&] + RootSum[-1 - 165 #1 - 9680 #1 ^ 2 - 212960 #1 ^ 3 + 41232181 #1 ^ 5&, (-4 Log[5] + Log[3749971 + 453522741 #1 + 16326568676 #1 ^ 2 + 79825502416 #1 ^ 3 - 3512322106304 #1 ^ 4]) #1&]
      >> N[%, 50]
-      = 0.051278805184286949884270940103072421286139857550894
+      = 0.051278805184286949884270940103072421286139857553407
 
      Simplification of 'RootSum' expression
      >> RootSum[#^5 - 11 # + 1 &, (#^2 - 1)/(#^3 - 2 # + c) &]
@@ -1774,7 +1776,7 @@ class RootSum(SympyFunction):
 
      Use 'Normal' to expand 'RootSum':
      >> RootSum[1+#+#^2+#^3+#^4 &, Log[x + #] &]
-      = RootSum[1 + #1 ^ 2 + #1 ^ 3 + #1 ^ 4 + #1&, Log[x + #1]&]
+      = RootSum[1 + #1 + #1 ^ 2 + #1 ^ 3 + #1 ^ 4&, Log[x + #1]&]
      >> %//Normal
       = Log[-1 / 4 - Sqrt[5] / 4 - I Sqrt[5 / 8 - Sqrt[5] / 8] + x] + Log[-1 / 4 - Sqrt[5] / 4 + I Sqrt[5 / 8 - Sqrt[5] / 8] + x] + Log[-1 / 4 - I Sqrt[5 / 8 + Sqrt[5] / 8] + Sqrt[5] / 4 + x] + Log[-1 / 4 + I Sqrt[5 / 8 + Sqrt[5] / 8] + Sqrt[5] / 4 + x]
     """
@@ -1960,7 +1962,7 @@ class SeriesData(Builtin):
     >> Series[f[x],{x,0,2}] * g[w]
      = f[0] g[w] + g[w] f'[0] x + g[w] f''[0] / 2 x ^ 2 + O[x] ^ 3
 
-    The product of two series on the same neighborhood of the same variable are multiplied:
+    The product of two series in the same neighborhood of the same variable is multiplied:
     >> Series[Exp[-a x],{x,0,2}] * Series[Exp[-b x],{x,0,2}]
      = 1 + (-a - b) x + (a ^ 2 / 2 + a b + b ^ 2 / 2) x ^ 2 + O[x] ^ 3
     >> D[Series[Exp[-a x],{x,0,2}],a]
@@ -2369,7 +2371,7 @@ class Solve(Builtin):
     }
 
     # FIXME: the problem with removing the domain parameter from the outside
-    # is that the we can't make use of this information inside
+    # is that we can't make use of this information inside
     # the evaluation method where it is may be needed.
     rules = {
         "Solve[eqs_, vars_, Complexes]": "Solve[eqs, vars]",
@@ -2536,7 +2538,7 @@ def is_zero(
     evaluation: Evaluation,
 ) -> bool:
     """
-    Check if val is zero upto the precision and accuracy goals
+    Check if val is zero up to the precision and accuracy goals
     """
     if not isinstance(val, Number):
         val = eval_N(val, evaluation)

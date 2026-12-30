@@ -4,6 +4,8 @@
 Linear algebra
 """
 
+from typing import Final
+
 import mpmath
 import sympy
 from sympy import im, re
@@ -11,14 +13,28 @@ from sympy import im, re
 from mathics.core.atoms import Integer, Integer0
 from mathics.core.builtin import Builtin
 from mathics.core.convert.expression import to_mathics_list
-from mathics.core.convert.matrix import matrix_data
+from mathics.core.convert.matrix import matrix_data, to_mathics_matrix
 from mathics.core.convert.mpmath import from_mpmath, to_mpmath_matrix
-from mathics.core.convert.sympy import from_sympy, to_sympy_matrix
+from mathics.core.convert.sympy import (
+    from_sympy,
+    from_sympy_matrix_as_matrix,
+    to_sympy_matrix,
+)
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
-from mathics.core.number import is_inexact
 from mathics.core.symbols import SymbolList
+from mathics.eval.numbers.linalg import eval_DiscreteRiccatiSolve
+from mathics.eval.numbers.linalg_modular import (
+    get_prime_modulus,
+    inverse_mod,
+    linear_solve_mod,
+    matrix_mod,
+    nullspace_mod,
+    rref_mod,
+    vector_mod,
+)
+from mathics.eval.numbers.numbers import matrix_has_inexact
 
 
 class DesignMatrix(Builtin):
@@ -44,7 +60,7 @@ class DesignMatrix(Builtin):
         "DesignMatrix[m_, f_, x_?AtomQ]": "DesignMatrix[m, {f}, {x}]",
         "DesignMatrix[m_, f_List, x_List]": "Prepend[MapThread[Function[{ff, xx, rr}, ff /. xx -> rr], {f, x, Most[#]}], 1]& /@ m",
     }
-    summary_text = "design matrix for a linear model"
+    summary_text: Final[str] = "design matrix for a linear model"
 
 
 class Det(Builtin):
@@ -67,7 +83,7 @@ class Det(Builtin):
 
     eval_error = Builtin.generic_argument_error
     expected_args = 1
-    summary_text = "determinant of a matrix"
+    summary_text: Final[str] = "determinant of a matrix"
 
     def eval(self, m, evaluation: Evaluation):
         "Det[m_]"
@@ -78,6 +94,55 @@ class Det(Builtin):
             return
         det = matrix.det()
         return from_sympy(det)
+
+
+class DiscreteRiccatiSolve(Builtin):
+    """
+    <url>:Discrete-time algebraic Riccati equation:https://en.wikipedia.org/wiki/Algebraic_Riccati_equation</url> \
+    (<url>:WMA link:https://reference.wolfram.com/language/ref/DiscreteRiccatiSolve.html</url>)
+
+    <dl>
+      <dt>'DiscreteRiccatiSolve'[{$a$, $b$}, {$q$, $r$}]
+      <dd>gives the stabilizing solution $x$ of the discrete-time algebraic \
+      Riccati equation of the system with state matrix $a$ and input matrix \
+      $b$, with the state weight $q$ and the input weight $r$.
+
+      <dt>'DiscreteRiccatiSolve'[{$a$, $b$}, {$q$, $r$, $p$}]
+      <dd>includes the cross weight $p$ between states and inputs.
+    </dl>
+
+    The matrices must be numerical, and at least one of their entries inexact.
+
+    >> {a, b, q, r} = {{{1, -1, 1}, {0, 1, 1}, {0, 0, 1}}, {{1, 0}, {1, 0}, {0, 1}}, \
+         {{10, 0, 0}, {0, 1, 0}, {0, 0, 0.1}}, {{10, 0}, {0, 0.1}}};
+    >> x = DiscreteRiccatiSolve[{a, b}, {q, r}]
+     = {{42.2835, -68.5247, -3.94783}, {-68.5247, 154.043, 16.0017}, {-3.94783, 16.0017, 8.33197}}
+
+    The solution satisfies the equation:
+    >> Chop[Transpose[a] . x . a - x - Transpose[a] . x . b . Inverse[r + Transpose[b] . x . b] . Transpose[b] . x . a + q]
+     = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}
+
+    With a cross term:
+    >> DiscreteRiccatiSolve[{a, b}, {q, r, {{1, 0}, {0, 0}, {0, 1}}}]
+     = {{42.6987, -69.3124, -4.51081}, {-69.3124, 152.013, 14.88}, {-4.51081, 14.88, 4.8553}}
+
+    When the system cannot be stabilized there is no solution:
+    >> DiscreteRiccatiSolve[{{{2.}}, {{0.}}}, {{{1.}}, {{1.}}}]
+     : The matrix equation has no stabilizing solution.
+     = DiscreteRiccatiSolve[{{{2.}}, {{0.}}}, {{{1.}}, {{1.}}}]
+
+    #> Clear[a, b, q, r, x]
+    """
+
+    messages: Final[dict[str, str]] = {
+        "nosol": "The matrix equation has no stabilizing solution.",
+    }
+    summary_text: Final[str] = "solve the discrete-time algebraic Riccati equation"
+
+    def eval(self, ab, qr, evaluation: Evaluation):
+        "DiscreteRiccatiSolve[ab_List, qr_List]"
+
+        return eval_DiscreteRiccatiSolve(ab, qr, evaluation)
 
 
 class Eigensystem(Builtin):
@@ -97,7 +162,7 @@ class Eigensystem(Builtin):
     """
 
     rules = {"Eigensystem[m_]": "{Eigenvalues[m], Eigenvectors[m]}"}
-    summary_text = "eigenvalues and corresponding eigenvectors of a matrix"
+    summary_text: Final[str] = "eigenvalues and corresponding eigenvectors of a matrix"
 
 
 class Eigenvalues(Builtin):
@@ -122,18 +187,18 @@ class Eigenvalues(Builtin):
 
     Symbolic eigenvalues:
     >> Eigenvalues[{{Cos[theta],Sin[theta],0},{-Sin[theta],Cos[theta],0},{0,0,1}}] // Sort
-     = {1, Cos[theta] + Sqrt[(-1 + Cos[theta]) (1 + Cos[theta])], Cos[theta] - Sqrt[(-1 + Cos[theta]) (1 + Cos[theta])]}
+     = {1, Cos[theta] - Sqrt[(-1 + Cos[theta]) (1 + Cos[theta])], Cos[theta] + Sqrt[(-1 + Cos[theta]) (1 + Cos[theta])]}
 
     >> Eigenvalues[{{7, 1}, {-4, 3}}]
      = {5, 5}
 
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix."
     }
     mpmath_name = "eig"
-    summary_text = "eigenvalues of a matrix"
+    summary_text: Final[str] = "eigenvalues of a matrix"
     sympy_name = "eigenvalues"
 
     @staticmethod
@@ -220,12 +285,12 @@ class Eigenvectors(Builtin):
     ### = {{-0.355518, -1.15048}, {-0.62896, 0.777438}}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "eigenvecnotimplemented": (
             "Eigenvectors are not yet implemented for the matrix `1`."
         )
     }
-    summary_text = "list of matrix eigenvectors"
+    summary_text: Final[str] = "list of matrix eigenvectors"
     # TODO: Normalise the eigenvectors
 
     def eval(self, m, evaluation: Evaluation):
@@ -290,7 +355,7 @@ class FittedModel(Builtin):
                 "]"}]
             """,
     }
-    summary_text = "fitted model"
+    summary_text: Final[str] = "fitted model"
 
 
 class Inverse(Builtin):
@@ -308,16 +373,23 @@ class Inverse(Builtin):
      : The matrix {{1, 0}, {0, 0}} is singular.
      = Inverse[{{1, 0}, {0, 0}}]
 
+    With 'Modulus' -> $p$, the inverse is computed modulo the prime $p$:
+    >> Inverse[{{12, -2}, {1, 3}}, Modulus -> 5]
+     = {{1, 4}, {3, 4}}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "sing": "The matrix `1` is singular.",
         "matsq": "Argument `1` at position 1 is not a non-empty square matrix.",
     }
-    summary_text = "inverse matrix"
+    options = {"Modulus": "0"}
+    summary_text: Final[str] = "inverse matrix"
 
-    def eval(self, m, evaluation: Evaluation):
-        "Inverse[m_List]"
+    def eval(self, m, evaluation: Evaluation, options: dict):
+        "Inverse[m_List, OptionsPattern[Inverse]]"
+        p = get_prime_modulus(self.get_option(options, "Modulus", evaluation))
+        if p is None:
+            return None
         rows = m.elements
         nrows = len(rows)
         for row in rows:
@@ -331,13 +403,23 @@ class Inverse(Builtin):
                 evaluation.message("Inverse", "matsq", m)
                 return None
 
+        if p:
+            mod_matrix = matrix_mod(m, p)
+            if mod_matrix is None:
+                return None
+            mod_inverse = inverse_mod(mod_matrix, p)
+            if mod_inverse is None:
+                evaluation.message("Inverse", "sing", m)
+                return None
+            return to_mathics_matrix(mod_inverse)
+
         matrix = to_sympy_matrix(m)
         det = matrix.det()
         if det == 0:
             evaluation.message("Inverse", "sing", m)
             return
         inv = matrix.adjugate() / det
-        return from_sympy(inv)
+        return from_sympy_matrix_as_matrix(inv)
 
 
 class LeastSquares(Builtin):
@@ -361,11 +443,11 @@ class LeastSquares(Builtin):
      = LeastSquares[{{1, 1, 1}, {1, 1, 2}}, {1, 3}]
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "underdetermined": "Solving for underdetermined system not implemented.",
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix.",
     }
-    summary_text = "compute least squares of linear problems"
+    summary_text: Final[str] = "compute least squares of linear problems"
 
     def eval(self, m, b, evaluation: Evaluation):
         "LeastSquares[m_, b_]"
@@ -467,7 +549,7 @@ class LinearModelFit(Builtin):
             """,  # f is a Slot[] version of BasisFunctions
         "LinearModelFit[{m_?MatrixQ, v_}]": "LinearModelFit[{m, v}, Table[Slot[i], {i, Length[First[m]]}]]",
     }
-    summary_text = "fit a linear model to a dataset"
+    summary_text: Final[str] = "fit a linear model to a dataset"
 
 
 class LinearSolve(Builtin):
@@ -492,9 +574,13 @@ class LinearSolve(Builtin):
     >> LinearSolve[{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}, {1, -2, 3}]
      : Linear equation encountered that has no solution.
      = LinearSolve[{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}, {1, -2, 3}]
+
+    With 'Modulus' -> $p$, the system is solved modulo the prime $p$:
+    >> LinearSolve[{{1, 1, 1}, {1, 2, 3}, {1, 4, 9}}, {1, 2, 3}, Modulus -> 47]
+     = {23, 2, 23}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "lslc": (
             "Coefficient matrix and target vector(s) or matrix "
             "do not have the same dimensions."
@@ -502,11 +588,15 @@ class LinearSolve(Builtin):
         "nosol": "Linear equation encountered that has no solution.",
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix.",
     }
-    summary_text = "solves linear systems in matrix form"
+    options = {"Modulus": "0"}
+    summary_text: Final[str] = "solves linear systems in matrix form"
 
-    def eval(self, m, b, evaluation: Evaluation):
-        "LinearSolve[m_, b_]"
+    def eval(self, m, b, evaluation: Evaluation, options: dict):
+        "LinearSolve[m_, b_, OptionsPattern[LinearSolve]]"
 
+        p = get_prime_modulus(self.get_option(options, "Modulus", evaluation))
+        if p is None:
+            return None
         matrix = matrix_data(m)
         if matrix is None:
             evaluation.message("LinearSolve", "matrix", m, 1)
@@ -521,6 +611,17 @@ class LinearSolve(Builtin):
             if element.has_form(SymbolList, None):
                 evaluation.message("LinearSolve", "matrix", b, 2)
                 return
+
+        if p:
+            mod_matrix = matrix_mod(m, p)
+            mod_b = vector_mod(b, p)
+            if mod_matrix is None or mod_b is None:
+                return None
+            mod_solution = linear_solve_mod(mod_matrix, mod_b, p)
+            if mod_solution is None:
+                evaluation.message("LinearSolve", "nosol")
+                return None
+            return ListExpression(*(Integer(x) for x in mod_solution))
 
         system = [mm + [v.to_sympy()] for mm, v in zip(matrix, b.elements)]
         system = to_sympy_matrix(system)
@@ -559,13 +660,13 @@ class MatrixExp(Builtin):
      = {{5.16266, 3.02952}, {3.02952, 8.19218}}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "matrixexpnotimplemented": ("Matrix power not implemented for matrix `1`."),
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix.",
     }
 
     # TODO fix precision
-    summary_text = "matrix exponentiation"
+    summary_text: Final[str] = "matrix exponentiation"
 
     def eval(self, m, evaluation: Evaluation):
         "MatrixExp[m_]"
@@ -579,7 +680,7 @@ class MatrixExp(Builtin):
         except NotImplementedError:
             evaluation.message("MatrixExp", "matrixexpnotimplemented", m)
             return
-        return from_sympy(res)
+        return from_sympy_matrix_as_matrix(res)
 
 
 class MatrixPower(Builtin):
@@ -598,12 +699,12 @@ class MatrixPower(Builtin):
      = {{169, -70}, {-70, 29}}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "matrixpowernotimplemented": "Matrix power not implemented for matrix `1`.",
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix.",
         "matrixpowernotinvertible": "Matrix det == 0; not invertible",
     }
-    summary_text = "power of a matrix"
+    summary_text: Final[str] = "power of a matrix"
 
     def eval(self, m, power, evaluation: Evaluation):
         "MatrixPower[m_, power_]"
@@ -624,7 +725,7 @@ class MatrixPower(Builtin):
         except ValueError:
             evaluation.message("MatrixPower", "matrixpowernotinvertible", m)
             return
-        return from_sympy(res)
+        return from_sympy_matrix_as_matrix(res)
 
 
 class MatrixRank(Builtin):
@@ -642,15 +743,29 @@ class MatrixRank(Builtin):
      = 3
     >> MatrixRank[{{a, b}, {3 a, 3 b}}]
      = 1
+
+    The rank depends on the modulus used:
+    >> MatrixRank[{{1, 0, 4}, {2, 0, 3}, {2, 1, 2}}, Modulus -> 5]
+     = 2
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix."
     }
-    summary_text = "rank of a matrix"
+    options = {"Modulus": "0"}
+    summary_text: Final[str] = "rank of a matrix"
 
-    def eval(self, m, evaluation: Evaluation):
-        "MatrixRank[m_]"
+    def eval(self, m, evaluation: Evaluation, options: dict):
+        "MatrixRank[m_, OptionsPattern[MatrixRank]]"
+
+        p = get_prime_modulus(self.get_option(options, "Modulus", evaluation))
+        if p is None:
+            return None
+        if p:
+            mod_matrix = matrix_mod(m, p)
+            if mod_matrix is None:
+                return None
+            return Integer(len(rref_mod(mod_matrix, p)[1]))
 
         matrix = to_sympy_matrix(m)
         if matrix is None:
@@ -678,15 +793,29 @@ class NullSpace(Builtin):
      = {}
     >> MatrixRank[A]
      = 3
+
+    With 'Modulus' -> $p$, the null space is computed modulo the prime $p$:
+    >> NullSpace[A, Modulus -> 2]
+     = {{1, 1, 1}}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix."
     }
-    summary_text = "generators for the null space of a matrix"
+    options = {"Modulus": "0"}
+    summary_text: Final[str] = "generators for the null space of a matrix"
 
-    def eval(self, m, evaluation: Evaluation):
-        "NullSpace[m_]"
+    def eval(self, m, evaluation: Evaluation, options: dict):
+        "NullSpace[m_, OptionsPattern[NullSpace]]"
+
+        p = get_prime_modulus(self.get_option(options, "Modulus", evaluation))
+        if p is None:
+            return None
+        if p:
+            mod_matrix = matrix_mod(m, p)
+            if mod_matrix is None:
+                return None
+            return to_mathics_matrix(nullspace_mod(mod_matrix, p))
 
         matrix = to_sympy_matrix(m)
         if matrix is None:
@@ -719,10 +848,10 @@ class PseudoInverse(Builtin):
      = {{-0.190476, 0.47619}, {0.47619, -0.190476}}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix."
     }
-    summary_text = "Moore-Penrose pseudoinverse"
+    summary_text: Final[str] = "Moore-Penrose pseudoinverse"
 
     def eval(self, m, evaluation: Evaluation):
         "PseudoInverse[m_]"
@@ -732,7 +861,7 @@ class PseudoInverse(Builtin):
             evaluation.message("PseudoInverse", "matrix", m, 1)
             return
         pinv = matrix.pinv()
-        return from_sympy(pinv)
+        return from_sympy_matrix_as_matrix(pinv)
 
 
 class QRDecomposition(Builtin):
@@ -749,11 +878,11 @@ class QRDecomposition(Builtin):
      = {{{Sqrt[35] / 35, 3 Sqrt[35] / 35, Sqrt[35] / 7}, {13 Sqrt[210] / 210, 2 Sqrt[210] / 105, -Sqrt[210] / 42}}, {{Sqrt[35], 44 Sqrt[35] / 35}, {0, 2 Sqrt[210] / 35}}}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "sympy": "SymPy is unable to perform the QR decomposition.",
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix.",
     }
-    summary_text = "qr decomposition"
+    summary_text: Final[str] = "qr decomposition"
 
     def eval(self, m, evaluation: Evaluation):
         "QRDecomposition[m_]"
@@ -768,7 +897,9 @@ class QRDecomposition(Builtin):
             evaluation.message("QRDecomposition", "sympy")
             return
         Q = Q.transpose()
-        return ListExpression(*[from_sympy(Q), from_sympy(R)])
+        return ListExpression(
+            from_sympy_matrix_as_matrix(Q), from_sympy_matrix_as_matrix(R)
+        )
 
 
 class RowReduce(Builtin):
@@ -789,22 +920,36 @@ class RowReduce(Builtin):
      . 0   1   2
      .
      . 0   0   0
+
+    With 'Modulus' -> $p$, the reduction is done modulo the prime $p$:
+    >> RowReduce[{{1, 0, 4}, {2, 0, 3}, {2, 1, 2}}, Modulus -> 5]
+     = {{1, 0, 4}, {0, 1, 4}, {0, 0, 0}}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix."
     }
-    summary_text = "matrix reduced row-echelon form"
+    options = {"Modulus": "0"}
+    summary_text: Final[str] = "matrix reduced row-echelon form"
 
-    def eval(self, m, evaluation: Evaluation):
-        "RowReduce[m_]"
+    def eval(self, m, evaluation: Evaluation, options: dict):
+        "RowReduce[m_, OptionsPattern[RowReduce]]"
+
+        p = get_prime_modulus(self.get_option(options, "Modulus", evaluation))
+        if p is None:
+            return None
+        if p:
+            mod_matrix = matrix_mod(m, p)
+            if mod_matrix is None:
+                return None
+            return to_mathics_matrix(rref_mod(mod_matrix, p)[0])
 
         matrix = to_sympy_matrix(m)
         if matrix is None:
             evaluation.message("RowReduce", "matrix", m, 1)
             return
         reduced = matrix.rref()[0]
-        return from_sympy(reduced)
+        return from_sympy_matrix_as_matrix(reduced)
 
 
 class SingularValueDecomposition(Builtin):
@@ -833,11 +978,11 @@ class SingularValueDecomposition(Builtin):
      = {{-3, 2, 0}, {2, -1, 0}, {1, -2, 1}}
     """
 
-    messages = {
+    messages: Final[dict[str, str]] = {
         "nosymb": "Symbolic SVD is not implemented, performing numerically.",
         "matrix": "Argument `1` at position `2` is not a non-empty rectangular matrix.",
     }
-    summary_text = "singular value decomposition"
+    summary_text: Final[str] = "singular value decomposition"
 
     def eval(self, m, evaluation: Evaluation):
         "SingularValueDecomposition[m_]"
@@ -847,9 +992,7 @@ class SingularValueDecomposition(Builtin):
             evaluation.message("SingularValueDecomposition", "matrix", m, 1)
             return
 
-        if not any(
-            is_inexact(element) for row in m.elements for element in row.elements
-        ):
+        if not matrix_has_inexact(m):
             # symbolic argument (not implemented)
             evaluation.message("SingularValueDecomposition", "nosymb")
 
@@ -879,8 +1022,8 @@ class Tr(Builtin):
      = a + e + i
     """
 
-    messages = {"matsq": "The matrix `1` is not square."}
-    summary_text = "trace of a matrix"
+    messages: Final[dict[str, str]] = {"matsq": "The matrix `1` is not square."}
+    summary_text: Final[str] = "trace of a matrix"
 
     # TODO: generalize to vectors and higher-rank tensors, and allow function arguments for application
 

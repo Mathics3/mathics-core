@@ -15,8 +15,11 @@ from itertools import chain
 import mpmath
 
 from mathics.core.atoms import Integer, Integer0, IntegerM1, Real
+from mathics.core.attributes import A_LISTABLE, A_PROTECTED
 from mathics.core.builtin import Builtin, MPMathFunction
 from mathics.core.convert.python import from_python
+from mathics.core.convert.sympy import from_sympy
+from mathics.core.evaluation import Evaluation
 from mathics.core.exceptions import IllegalStepSpecification
 from mathics.core.expression import Expression
 from mathics.core.list import ListExpression
@@ -28,6 +31,14 @@ from mathics.core.systemsymbols import (
     SymbolArcTan,
     SymbolCos,
     SymbolSin,
+)
+from mathics.eval.numbers.calculus.projective_integrator import (
+    eval_dyadic_pi_cos_sin,
+    eval_exp_to_trig_projective,
+    eval_trig_expand_projective,
+    eval_trig_factor_projective,
+    eval_trig_reduce_projective,
+    eval_trig_to_exp_projective,
 )
 
 
@@ -359,6 +370,10 @@ class ArcCos(MPMathFunction):
 
     mpmath_name = "acos"
 
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x / (mpmath.sqrt(1 - x**2) * value)),)
+
     rules = {
         "ArcCos[0]": "Pi / 2",
         "ArcCos[1]": "0",
@@ -394,6 +409,10 @@ class ArcCot(MPMathFunction):
 
     mpmath_name = "acot"
 
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x / ((1 + x**2) * value)),)
+
     rules = {
         "ArcCot[0]": "Pi / 2",
         "ArcCot[1]": "Pi / 4",
@@ -428,6 +447,10 @@ class ArcCsc(MPMathFunction):
     """
 
     mpmath_name = "acsc"
+
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(1 / (mpmath.sqrt(x**2 - 1) * value)),)
 
     rules = {
         "ArcCsc[Undefined]": "Undefined",
@@ -469,6 +492,10 @@ class ArcSec(MPMathFunction):
     """
 
     mpmath_name = "asec"
+
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(1 / (mpmath.sqrt(x**2 - 1) * value)),)
 
     rules = {
         "ArcSec[0]": "ComplexInfinity",
@@ -512,6 +539,10 @@ class ArcSin(MPMathFunction):
 
     mpmath_name = "asin"
 
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x / (mpmath.sqrt(1 - x**2) * value)),)
+
     rules = {
         "ArcSin[0]": "0",
         "ArcSin[1]": "Pi / 2",
@@ -553,6 +584,10 @@ class ArcTan(MPMathFunction):
 
     mpmath_name = "atan"
 
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x / ((1 + x**2) * value)),)
+
     rules = {
         "ArcTan[0]": "0",
         "ArcTan[1]": "Pi/4",
@@ -591,6 +626,11 @@ class Cos(MPMathFunction):
     """
 
     mpmath_name = "cos"
+    value_bound = 1.0
+
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x * mpmath.sin(x) / value),)
 
     rules = {
         "Cos[(1/2) * Pi]": "0",
@@ -603,6 +643,21 @@ class Cos(MPMathFunction):
 
     summary_text = "cosine function"
     sympy_name = "cos"
+
+    def prepare_mathics(self, sympy_expr):
+        import sympy as sp
+
+        if isinstance(sympy_expr, sp.cos):
+            ratio = sp.simplify(sympy_expr.args[0] / sp.pi)
+            if (
+                isinstance(ratio, sp.Rational)
+                and ratio.q >= 16
+                and (int(ratio.q) & (int(ratio.q) - 1)) == 0
+            ):
+                pair = eval_dyadic_pi_cos_sin(int(ratio.p), int(ratio.q))
+                if pair is not None:
+                    return pair[0]
+        return sympy_expr
 
 
 class Cot(MPMathFunction):
@@ -629,9 +684,15 @@ class Cot(MPMathFunction):
     """
 
     mpmath_name = "cot"
+    has_poles = True
+
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x * (1 + value**2) / value),)
 
     rules = {
         "Cot[0]": "ComplexInfinity",
+        "Cot[z_Real /; z == 0]": "ComplexInfinity",
         "Cot[Undefined]": "Undefined",
         "Derivative[1][Cot]": "-Csc[#]^2&",
     }
@@ -666,9 +727,15 @@ class Csc(MPMathFunction):
     """
 
     mpmath_name = "csc"
+    has_poles = True
+
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x * mpmath.cot(x)),)
 
     rules = {
         "Csc[0]": "ComplexInfinity",
+        "Csc[z_Real /; z == 0]": "ComplexInfinity",
         "Csc[Undefined]": "Undefined",
         "Derivative[1][Csc]": "-Cot[#] Csc[#]&",
     }
@@ -753,6 +820,11 @@ class Sec(MPMathFunction):
     """
 
     mpmath_name = "sec"
+    has_poles = True
+
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x * mpmath.tan(x)),)
 
     rules = {
         "Derivative[1][Sec]": "Sec[#] Tan[#]&",
@@ -800,6 +872,11 @@ class Sin(MPMathFunction):
     """
 
     mpmath_name = "sin"
+    value_bound = 1.0
+
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x * mpmath.cos(x) / value),)
 
     rules = {
         "Derivative[1][Sin]": "Cos[#]&",
@@ -811,6 +888,21 @@ class Sin(MPMathFunction):
     }
     summary_text = "sine function"
     sympy_name = "sin"
+
+    def prepare_mathics(self, sympy_expr):
+        import sympy as sp
+
+        if isinstance(sympy_expr, sp.sin):
+            ratio = sp.simplify(sympy_expr.args[0] / sp.pi)
+            if (
+                isinstance(ratio, sp.Rational)
+                and ratio.q >= 16
+                and (int(ratio.q) & (int(ratio.q) - 1)) == 0
+            ):
+                pair = eval_dyadic_pi_cos_sin(int(ratio.p), int(ratio.q))
+                if pair is not None:
+                    return pair[1]
+        return sympy_expr
 
 
 class Tan(MPMathFunction):
@@ -837,6 +929,11 @@ class Tan(MPMathFunction):
     """
 
     mpmath_name = "tan"
+    has_poles = True
+
+    @staticmethod
+    def condition_numbers(x: mpmath.mpf, value: mpmath.mpf) -> tuple[mpmath.mpf]:
+        return (abs(x * (1 + value**2) / value),)
 
     rules = {
         "Derivative[1][Tan]": "Sec[#]^2&",
@@ -847,3 +944,174 @@ class Tan(MPMathFunction):
 
     summary_text = "tangent function"
     sympy_name = "tan"
+
+    def prepare_mathics(self, sympy_expr):
+        import sympy as sp
+
+        if isinstance(sympy_expr, sp.tan):
+            ratio = sp.simplify(sympy_expr.args[0] / sp.pi)
+            if (
+                isinstance(ratio, sp.Rational)
+                and ratio.q >= 16
+                and (int(ratio.q) & (int(ratio.q) - 1)) == 0
+            ):
+                pair = eval_dyadic_pi_cos_sin(int(ratio.p), int(ratio.q))
+                if pair is not None and pair[0] != 0:
+                    return sp.simplify(pair[1] / pair[0])
+        return sympy_expr
+
+
+class TrigReduce(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/TrigReduce.html</url>
+
+    <dl>
+      <dt>'TrigReduce'[$expr$]
+      <dd>rewrites products and powers of trigonometric functions in $expr$ in terms \
+          of trigonometric functions with combined arguments via projective $\\mathbb{P}^1(\\mathbb{C})$ \
+          reduction.
+    </dl>
+
+    >> TrigReduce[Sin[3 x] - (3 Sin[x] - 4 Sin[x]^3)]
+     = 0
+
+    >> TrigReduce[2 Sin[x] Cos[x]]
+     = Sin[2 x]
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "reduces trigonometric powers and products"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "TrigReduce[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_trig_reduce_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)
+
+
+class TrigExpand(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/TrigExpand.html</url>
+
+    <dl>
+      <dt>'TrigExpand'[$expr$]
+      <dd>expands trigonometric functions of sums of angles and multiple angles via \
+          projective Chebyshev-Cayley identities.
+    </dl>
+
+    >> TrigExpand[Sin[2 x]]
+     = 2 Cos[x] Sin[x]
+
+    >> TrigExpand[Cos[2 x]]
+     = -1 + 2 Cos[x] ^ 2
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "expands trigonometric functions of multiple angles and sums"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "TrigExpand[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_trig_expand_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)
+
+
+class TrigFactor(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/TrigFactor.html</url>
+
+    <dl>
+      <dt>'TrigFactor'[$expr$]
+      <dd>factors trigonometric polynomials and sums into products of trigonometric \
+          terms.
+    </dl>
+
+    >> TrigFactor[Sin[x]^2 - Cos[x]^2]
+     = (-Cos[x] + Sin[x]) (Cos[x] + Sin[x])
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "factors trigonometric expressions into products"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "TrigFactor[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_trig_factor_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)
+
+
+class TrigToExp(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/TrigToExp.html</url>
+
+    <dl>
+      <dt>'TrigToExp'[$expr$]
+      <dd>converts trigonometric and hyperbolic functions in $expr$ to complex \
+          exponentials on $\\mathbb{P}^1(\\mathbb{Q}(i))$.
+    </dl>
+
+    >> TrigToExp[Cos[x]]
+     = E ^ (-I x) / 2 + E ^ (I x) / 2
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "converts trigonometric functions to exponentials"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "TrigToExp[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_trig_to_exp_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)
+
+
+class ExpToTrig(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/ExpToTrig.html</url>
+
+    <dl>
+      <dt>'ExpToTrig'[$expr$]
+      <dd>converts exponentials in $expr$ to trigonometric and hyperbolic functions.
+    </dl>
+
+    >> ExpToTrig[Exp[I x] + Exp[-I x]]
+     = 2 Cos[x]
+    """
+
+    attributes = A_LISTABLE | A_PROTECTED
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+    summary_text = "converts exponentials to trigonometric and hyperbolic functions"
+
+    def eval(self, expr, evaluation: Evaluation):
+        "ExpToTrig[expr_]"
+        f_sympy = expr.to_sympy()
+        if f_sympy is None:
+            return None
+        res = eval_exp_to_trig_projective(f_sympy)
+        if res is None:
+            return None
+        return from_sympy(res)

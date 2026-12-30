@@ -135,6 +135,12 @@ class BaseElement(KeyComparable, ABC):
             elif l2 is not None and level > l2:
                 return self, False
 
+        # A RuleTable (see mathics.core.rule_table) only returns the rules
+        # that may match `self`, in the order of the list of rules.
+        rules_for = getattr(rules, "rules_for", None)
+        if rules_for is not None:
+            rules = rules_for(self)
+
         for rule in rules:
             result = rule.apply(self, evaluation, fully=False)
             if result is not None:

@@ -2,7 +2,7 @@ from typing import Optional, Union
 
 import sympy
 
-from mathics.core.atoms import Complex, Integer, Integer0, Integer1, IntegerM1
+from mathics.core.atoms import Complex, Integer, Integer0, Integer1, IntegerM1, Rational
 from mathics.core.evaluation import Evaluation
 from mathics.core.expression import Expression
 from mathics.core.rules import BasePattern
@@ -14,13 +14,23 @@ from mathics.core.systemsymbols import (
 )
 
 
-def do_cmp(x1, x2) -> Optional[int]:
+def do_cmp(
+    x1, x2, evaluation: Optional[Evaluation] = None, symbol_name: str = "General"
+) -> Optional[int]:
+    # Exact numbers compare as Python numbers: going through SymPy (a
+    # subtraction and its assumptions) costs more than the whole step of a
+    # loop that tests its counter.
+    if isinstance(x1, (Integer, Rational)) and isinstance(x2, (Integer, Rational)):
+        v1, v2 = x1.value, x2.value
+        return 0 if v1 == v2 else (-1 if v1 < v2 else 1)
+
     # don't attempt to compare complex numbers
     for x in (x1, x2):
-        # TODO: Send message General::nord
         if isinstance(x, Complex) or (
             x.has_form(SymbolDirectedInfinity, 1) and isinstance(x.elements[0], Complex)
         ):
+            if evaluation is not None:
+                evaluation.message(symbol_name, "nord", x)
             return None
 
     s1 = x1.to_sympy()
@@ -40,6 +50,15 @@ def do_cmp(x1, x2) -> Optional[int]:
         if x1 < x2:
             return -1
         return 1
+
+    # Reject non-real numeric expressions (such as Sin[I], Log[-1],
+    # DirectedInfinity[1 + I], and ComplexInfinity) before subtracting,
+    # since e.g. Sin[I] - Sin[I] == 0.
+    for x, s in ((x1, s1), (x2, s2)):
+        if s.is_number and s.is_extended_real is False:
+            if evaluation is not None:
+                evaluation.message(symbol_name, "nord", x)
+            return None
 
     # we don't want to compare anything that
     # cannot be represented as a numeric value

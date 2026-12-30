@@ -148,6 +148,14 @@ def trace_evaluate(func: Callable) -> Callable:
     """
 
     def wrapper(expr, evaluation) -> Any:
+        # Usual case, nothing is being traced: just call the function,
+        # restoring is_boxing afterwards as the full code below does.
+        if trace_evaluate_on_call is None and trace_evaluate_on_return is None:
+            was_boxing = evaluation.is_boxing
+            result = func(expr, evaluation)
+            evaluation.is_boxing = was_boxing
+            return result
+
         from mathics.core.symbols import SymbolConstant
 
         # trace_evaluate_action allows for trace_evaluate_on_call()
@@ -166,10 +174,12 @@ def trace_evaluate(func: Callable) -> Callable:
             # boxing temporarily.
             phase_name = "Rewriting" if is_performing_rewrite(func) else "Evaluating"
             evaluation.is_boxing = True
-            trace_evaluate_action = trace_evaluate_on_call(
-                expr, evaluation, phase_name, func
-            )
-            evaluation.is_boxing = was_boxing
+            try:
+                trace_evaluate_action = trace_evaluate_on_call(
+                    expr, evaluation, phase_name, func
+                )
+            finally:
+                evaluation.is_boxing = was_boxing
         if trace_evaluate_action is None:
             result = func(expr, evaluation)
             if trace_evaluate_on_return is not None and not was_boxing:

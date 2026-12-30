@@ -83,6 +83,49 @@ def test_dispatch(str_expr, msgs, str_expected, fail_msg):
 
 
 @pytest.mark.parametrize(
+    ("str_expr", "str_expected", "fail_msg"),
+    [
+        ("ClearAll[f, g, o]; SetAttributes[f, Flat];", "Null", None),
+        (
+            "MatchQ[f[x, y, z], f[a_, z]]",
+            "True",
+            "A blank before a literal can take several elements",
+        ),
+        ("Replace[f[x, y, z], f[a_, z] :> {a}]", "{f[x, y]}", None),
+        (
+            "Replace[f[x, y, z], f[a_, z[_]] :> {a}]",
+            "Replace[f[x, y, z], f[a_, z[_]] :> {a}]",
+            None,
+        ),
+        ("Replace[f[x, y, z[1]], f[a_, z[_]] :> {a}]", "{f[x, y]}", None),
+        ("f[x, y, z] /. f[a__, z] :> {a}", "{x, y}", "No element is lost"),
+        ("f[x, y, z] /. f[a___, y, b___] :> {{a}, {b}}", "{{x}, {z}}", None),
+        ("f[a, b, c, d, e] /. f[b, c, d] -> x", "f[a, x, e]", "WMA docs for Flat"),
+        ("f[a, b, c, d, e] /. f[b, c, d] -> f[x, y]", "f[a, x, y, e]", None),
+        ("f[a, b, c, d, e] /. f[b] -> x", "f[a, x, c, d, e]", None),
+        ("f[a, b, c, d, e] /. f[d, b] -> x", "f[a, b, c, d, e]", "Order matters"),
+        ("f[w, x, y, z] /. f[x, z] -> q", "f[w, x, y, z]", "Not contiguous"),
+        (
+            "SetAttributes[o, {Flat, OneIdentity}]; o[a_, 0] := 0; o[x, y, 0]",
+            "0",
+            None,
+        ),
+        ("SetAttributes[g, Flat]; g[a_, 0] := h[a]; g[x, y, 0]", "h[g[x, y]]", None),
+        (
+            "ClearAll[g]; SetAttributes[g, Flat]; g[l__, SameTest -> s_] := {{l}, s};"
+            " g[{1, -1}, {2, 3}, SameTest -> t]",
+            "{{{1, -1}, {2, 3}}, t}",
+            "Issue #1381",
+        ),
+        ("ClearAll[f, g, o];", "Null", None),
+    ],
+)
+def test_flat_patterns(str_expr, str_expected, fail_msg):
+    """Pattern matching against expressions whose head is Flat"""
+    check_evaluation(str_expr, str_expected, failure_message=fail_msg)
+
+
+@pytest.mark.parametrize(
     ("str_expr", "msgs", "str_expected", "fail_msg"),
     [
         ("a + b /. x_ + y_ -> {x, y}", None, "{a, b}", None),
@@ -168,6 +211,9 @@ def test_dispatch(str_expr, msgs, str_expected, fail_msg):
         ("f[10]", None, "100", None),
         ("f[10, Power -> 3]", None, "1000", None),
         ("Clear[f]", None, None, None),
+        # Orderless literal pattern mixing an atom and an expression
+        ("f[2 x[3]] = 1; f[2 x[3]]", None, "1", None),
+        ("Clear[f]", None, None, None),
     ],
 )
 def test_pattern(str_expr, msgs, str_expected, fail_msg):
@@ -181,3 +227,35 @@ def test_pattern(str_expr, msgs, str_expected, fail_msg):
         failure_message=fail_msg,
         expected_messages=msgs,
     )
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected", "fail_msg"),
+    [
+        (
+            "MatchQ[Table[{k, k}, {k, 3000}], {{_Integer, _Integer}..}]",
+            "True",
+            "a long sequence does not run out of Python stack",
+        ),
+        (
+            "MatchQ[Append[Table[{k, k}, {k, 3000}], {x, 1}], {{_Integer, _Integer}..}]",
+            "False",
+            "a long sequence that fails at its end",
+        ),
+        ("MatchQ[Table[1, {3000}], {(x_)..}]", "True", None),
+        ("MatchQ[{1, 1, 2}, {(x_)..}]", "False", "the same x in every repetition"),
+        ("f[1, 2, 3] /. f[x:(_Integer|_Real)...] :> {x}", "{1, 2, 3}", None),
+        (
+            "Cases[{{1, 1}, {1, 2}, {3, 3, 3}}, {(x_)..}]",
+            "{{1, 1}, {3, 3, 3}}",
+            None,
+        ),
+        (
+            "{a, b, a, b} /. {x:Repeated[a|b, {2, 3}], y__} :> {{x}, {y}}",
+            "{{a, b}, {a, b}}",
+            "as in WMA, the shortest split of the rest wins",
+        ),
+    ],
+)
+def test_repeated(str_expr, str_expected, fail_msg):
+    check_evaluation(str_expr, str_expected, fail_msg)

@@ -20,10 +20,12 @@ from mathics.core.systemsymbols import SymbolSequence
 from mathics.core.util import subranges
 
 from .base import (
+    NOT_SIMPLE,
     AtomPattern,
     BasePattern,
     ExpressionPattern,
     StopGenerator_ExpressionPattern_match,
+    SymbolPattern,
 )
 from .common import match_expression_with_one_identity, match_fixed_blank_tuple
 
@@ -63,9 +65,13 @@ def basic_match_expression(
         #
         # without "leading_blanks", Range[5000] will be tested against {a__, b_} in a
         # call to get_match_candidates_count(), which is slow.
+        #
+        # With Flat, a pattern element whose match count is (1, 1) can still take
+        # several elements (x_ in f[x_, z] matches f[x, y] in f[x, y, z]), so the
+        # elements can not be paired one by one there either.
 
         unmatched_elements = expression.elements
-        leading_blanks = not A_ORDERLESS & attributes
+        leading_blanks = not (A_ORDERLESS | A_FLAT) & attributes
 
         for element in self.elements:
             match_count = element.get_match_count()
@@ -263,6 +269,116 @@ class OrderedExpressionPattern(ExpressionPattern):
 
     get_pre_choices = staticmethod(get_pre_choices_with_order)
 
+    # Shape used by may_match(), computed when first needed:
+    # (head Symbol or None, minimum and maximum number of elements or None,
+    # whether each element pattern takes exactly one element).
+    _shape: Optional[tuple] = None
+
+    def may_match(self, expression: BaseElement) -> bool:
+        """
+        See BasePattern.may_match. The head, the number of elements and,
+        when every element pattern takes exactly one element, the elements
+        themselves are compared.  Patterns with Flat or OneIdentity heads
+        and literal patterns are not looked at.
+        """
+        shape = self._shape
+        if shape is None:
+            shape = self._shape = self._compute_shape()
+        if shape is False:
+            return True
+        if not isinstance(expression, Expression):
+            # An Association is matched through the expression it wraps.
+            return type(expression).__name__ == "Association"
+        head, min_count, max_count, fixed = shape
+        if head is not None and expression.head is not head:
+            return False
+        elements = expression.elements
+        count = len(elements)
+        if count < min_count or (max_count is not None and count > max_count):
+            return False
+        if fixed:
+            for pattern, element in zip(self.elements, elements):
+                if not pattern.may_match(element):
+                    return False
+        return True
+
+    # Plan used by simple_match(), computed when first needed: False
+    # or (head, ((variable name or None, target head or None, symbol or None),
+    # ...)), one item for each element pattern.
+    _simple_plan = None
+
+    def _compute_simple_plan(self):
+        from mathics.builtin.patterns.basic import Blank
+        from mathics.builtin.patterns.composite import Pattern
+
+        if (
+            self.isliteral
+            or (A_FLAT | A_ONE_IDENTITY | A_ORDERLESS) & self.attributes
+            or type(self.head) is not SymbolPattern
+        ):
+            return False
+        plan = []
+        for element in self.elements:
+            kind = type(element)
+            if kind is SymbolPattern:
+                plan.append((None, None, element.atom))
+                continue
+            name = None
+            if kind is Pattern:
+                name = element.varname
+                element = element.pattern
+                kind = type(element)
+            if kind is not Blank:
+                return False
+            plan.append((name, element.target_head, None))
+        return (self.head.atom, tuple(plan))
+
+    def simple_match(self, expression: BaseElement):
+        plan = self._simple_plan
+        if plan is None:
+            plan = self._simple_plan = self._compute_simple_plan()
+        if plan is False:
+            return NOT_SIMPLE
+        if not isinstance(expression, Expression):
+            from mathics.core.atoms.associations import Association
+
+            # An association is matched through the expression it wraps, and
+            # the elements of the pattern can also be matched by OneIdentity.
+            return NOT_SIMPLE if isinstance(expression, Association) else None
+        head, items = plan
+        elements = expression.elements
+        if expression.head is not head or len(elements) != len(items):
+            return None
+        bindings: dict = {}
+        for (name, target_head, symbol), element in zip(items, elements):
+            if symbol is not None:
+                if element is not symbol:
+                    return None
+                continue
+            if target_head is not None and element.get_head() is not target_head:
+                return None
+            if name is not None:
+                previous = bindings.get(name)
+                if previous is None:
+                    bindings[name] = element
+                elif not previous.sameQ(element):
+                    return None
+        return bindings
+
+    def _compute_shape(self):
+        if self.isliteral or (A_FLAT | A_ONE_IDENTITY) & self.attributes:
+            return False
+        head = self.head.atom if type(self.head) is SymbolPattern else None
+        counts = [tuple(element.get_match_count()) for element in self.elements]
+        min_count = sum(low for low, _ in counts)
+        max_count = (
+            None
+            if any(high is None for _, high in counts)
+            else sum(h for _, h in counts)
+        )
+        fixed = all(count == (1, 1) for count in counts)
+        return (head, min_count, max_count, fixed)
+
     def __init__(
         self,
         expression: Expression,
@@ -330,6 +446,15 @@ class OrderedExpressionPattern(ExpressionPattern):
                 else list(reversed(literal_split_points))
             )
             return ((candidates[:p], ([], candidates[p:])) for p in ordered_points)
+        if fully and not rest_elements:
+            # The last pattern element of a full match: only the block
+            # of all the remaining items can match, any shorter one
+            # leaves items over and would be tried in vain.
+            min_count, max_count = set_lengths
+            count = len(candidates)
+            if count < min_count or (max_count is not None and count > max_count):
+                return ()
+            set_lengths = (count, count)
         # a generator that yields partitions of
         # candidates as [before | block | after ]
         return subranges(
@@ -342,8 +467,6 @@ class OrderedExpressionPattern(ExpressionPattern):
 
     def match(self, expression: BaseElement, pattern_context: dict):
         """Try to match the pattern against an Expression"""
-        from mathics.core.atoms.associations import Association
-
         evaluation = pattern_context["evaluation"]
         yield_func = pattern_context["yield_func"]
         vars_dict = pattern_context["vars_dict"]
@@ -374,13 +497,16 @@ class OrderedExpressionPattern(ExpressionPattern):
             pattern_context["element_index"] = None
             pattern_context["element_count"] = None
 
-            if isinstance(expression, Association):
-                # FIXME: Provide something like this?
-                # try:
-                #     basic_match_association(self, expression, parms)
-                # except (StopGenerator_ExpressionPattern_match, TimeoutInterrupt):
-                #     return
-                expression = expression.expr
+            if not isinstance(expression, Expression):
+                from mathics.core.atoms.associations import Association
+
+                if isinstance(expression, Association):
+                    # FIXME: Provide something like this?
+                    # try:
+                    #     basic_match_association(self, expression, parms)
+                    # except (StopGenerator_ExpressionPattern_match, TimeoutInterrupt):
+                    #     return
+                    expression = expression.expr
 
             if isinstance(expression, Expression):
                 try:

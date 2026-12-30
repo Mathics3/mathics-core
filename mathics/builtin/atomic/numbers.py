@@ -11,7 +11,7 @@ Representation of Numbers
 Integers and Real numbers with any number of digits, automatically tagging \
 numerical precision when appropriate.
 
-Precision is not "guarded" through the evaluation process. Only integer \
+Precision is not "guarded" during evaluation. Only integer \
 precision is supported.
 
 However, things like 'N[Pi, 100]' should work as expected.
@@ -27,8 +27,14 @@ from mathics.core.atoms import (
     Integer10,
     MachineReal,
     Rational,
+    Real,
 )
-from mathics.core.attributes import A_LISTABLE, A_PROTECTED, A_READ_PROTECTED
+from mathics.core.attributes import (
+    A_LISTABLE,
+    A_NO_ATTRIBUTES,
+    A_PROTECTED,
+    A_READ_PROTECTED,
+)
 from mathics.core.builtin import Builtin, Predefined
 from mathics.core.convert.python import from_python
 from mathics.core.evaluation import Evaluation
@@ -37,29 +43,37 @@ from mathics.core.list import ListExpression
 from mathics.core.number import (
     FP_MANTISA_BINARY_DIGITS,
     MACHINE_EPSILON,
-    MACHINE_PRECISION_VALUE,
+    get_float_inf,
+    get_int_value,
     is_numeric,
 )
-from mathics.core.symbols import Symbol, SymbolDivide
+from mathics.core.symbols import (
+    Symbol,
+    SymbolDivide,
+    SymbolMaxPrecision,
+    SymbolMinPrecision,
+)
 from mathics.core.systemsymbols import (
     SymbolIndeterminate,
     SymbolInfinity,
     SymbolLog,
     SymbolMachinePrecision,
-    SymbolN,
     SymbolPrecision,
     SymbolRealDigits,
     SymbolRound,
 )
-from mathics.eval.nevaluator import eval_N
+from mathics.eval.nevaluator import eval_N, is_infinity
 from mathics.eval.numbers.numbers import (
     check_finite_decimal,
     convert_float_base,
-    convert_repeating_decimal,
     eval_Accuracy,
     eval_Precision,
+    has_machine_number,
     log_n_b,
+    rational_digits,
+    real_digits_truncated,
 )
+from mathics.eval.numbers.precision import eval_SetAccuracy, eval_SetPrecision
 
 SymbolIntegerDigits = Symbol("IntegerDigits")
 SymbolIntegerExponent = Symbol("IntegerExponent")
@@ -81,14 +95,14 @@ class Accuracy(Builtin):
     </dl>
 
     <i>Notice that the result could be slightly different from the result obtained \
-    in WMA, due to differences in the internal representation of the real numbers.</i>
+    in WMA because of differences in the internal representation of real numbers.</i>
 
     'Accuracy' of a real number is estimated from its value and its precision:
 
     >> Accuracy[3.1416`2]
-     = 1.50298
+     = 1.50285
 
-    Notice that the value is not exactly equal to the obtained in WMA: \
+    Notice that the value is not exactly equal to the one obtained in WMA: \
     This is due to the different way in which 'Precision' is handled in SymPy.
 
     Accuracy for exact atoms is 'Infinity':
@@ -103,7 +117,7 @@ class Accuracy(Builtin):
     >> Accuracy[z] == -Log[10, Sqrt[10^(-2 Accuracy[Re[z]]) + 10^(-2 Accuracy[Im[z]])]]
      = True
 
-    Accuracy of expressions is given by the minimum accuracy of its elements:
+    Accuracy of expressions is given by the minimum accuracy of their elements:
     >> Accuracy[F[1, Pi, A]]
      = Infinity
 
@@ -130,6 +144,9 @@ class Accuracy(Builtin):
     /doc/reference-of-built-in-symbols/atomic-elements-of-expressions
 /representation-of-numbers/precision/</url>.
     """
+
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
 
     summary_text = "find the accuracy of a number"
 
@@ -159,9 +176,15 @@ class IntegerExponent(Builtin):
 
     >> IntegerExponent[10, b]
      = IntegerExponent[10, b]
+
+    >> IntegerExponent[0, 2]
+     = Infinity
     """
 
     attributes = A_LISTABLE | A_PROTECTED
+
+    eval_error = Builtin.generic_argument_error
+    expected_args = (1, 2)
 
     messages = {
         "int": "Integer expected at position 1 in `1`",
@@ -180,14 +203,21 @@ class IntegerExponent(Builtin):
         py_n, py_b = n.value, b.value
         py_n = abs(py_n)
 
-        # TODO: Optimise this (dont need to calc. base^result)
-        # NOTE: IntegerExponent[a,b] causes a Python error here when a or b are
-        # symbols. The function signature here ensures we have Integers.
-        result = 1
-        while py_n % (py_b**result) == 0:
+        # With a base below 2, the loop below never ends (b = 1), divides
+        # by zero (b = 0), or counts powers of a negative number.
+        if py_b < 2:
+            evaluation.message("IntegerExponent", "ibase", b)
+            return None
+        # Every power of b divides 0.
+        if py_n == 0:
+            return SymbolInfinity
+
+        result = 0
+        while py_n % py_b == 0:
+            py_n //= py_b
             result += 1
 
-        return Integer(result - 1)
+        return Integer(result)
 
     # FIXME: If WMA supports things other than Integers, the below code might
     # be useful as a starting point.
@@ -204,7 +234,7 @@ class IntegerExponent(Builtin):
     #     if not (isinstance(py_b, int) and py_b > 1):
     #         evaluation.message("IntegerExponent", "ibase", b)
 
-    #     # TODO: Optimise this (dont need to calc. base^result)
+    #     # TODO: Optimise this (we don't need to calc. base^result)
     #     # NOTE: IntegerExponent[a,b] causes a Python error here when a or b are
     #     # symbols
     #     result = 1
@@ -264,25 +294,24 @@ class IntegerLength(Builtin):
     def eval(self, n, b, evaluation):
         """IntegerLength[n_, b_]"""
 
-        n, b = n.int_value, b.int_value
-        if n is None or b is None:
+        if (py_n := get_int_value(n)) is None or (py_b := get_int_value(b)) is None:
             evaluation.message("IntegerLength", "int")
             return
-        if b <= 1:
+        if py_b <= 1:
             evaluation.message("IntegerLength", "base", b)
             return
 
-        if n == 0:
+        if py_n == 0:
             # special case
             return Integer0
 
-        n = abs(n)
+        py_n = abs(py_n)
 
         # O(log(digits))
 
         # find bounds
         j = 1
-        while b**j <= n:
+        while py_b**j <= py_n:
             j *= 2
         i = j // 2
 
@@ -290,7 +319,7 @@ class IntegerLength(Builtin):
         while i + 1 < j:
             # assert b ** i <= n <= b ** j
             k = (i + j) // 2
-            if b**k <= n:
+            if py_b**k <= py_n:
                 i = k
             else:
                 j = k
@@ -310,18 +339,18 @@ class NumberDigit(Builtin):
       <dd>returns the coefficient of $b$^$n$ in the base-$b$ representation of $x$.
     </dl>
 
-    Get the 10^2 digit of a 210.345:
+    Get the 10^2 digit of 210.345:
     >> NumberDigit[210.345, 2]
      = 2
 
-    Get the 10^-1 digit of a 210.345:
+    Get the 10^-1 digit of 210.345:
     >> NumberDigit[210.345, -1]
      = 3
 
     >> BaseForm[N[Pi], 2]
      = 11.00100100001111110_2
 
-    Get the 2^0 bit of the Pi:
+    Get the 2^0 bit of Pi:
      = 1
     """
 
@@ -342,12 +371,12 @@ class RealDigits(Builtin):
 
     <dl>
       <dt>'RealDigits'[$n$]
-      <dd>returns the decimal representation for the real number $n$ as list \
+      <dd>returns the decimal representation for the real number $n$ as a list \
       of digits, together with the number of digits that are to the left of \
       the decimal point.
 
       <dt>'RealDigits'[$n$, $b$]
-      <dd>returns a list of the "digits" in base-b representation for the real number $n$.
+      <dd>returns a list of the "digits" in base-$b$ representation for the real number $n$.
 
       <dt>'RealDigits'[$n$, $b$, $len$]
       <dd>returns a list of $len$ digits.
@@ -372,11 +401,17 @@ class RealDigits(Builtin):
     >> RealDigits[Pi, 10, 11, -3]
      = {{1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7}, -2}
 
+    The digits are cut off, not rounded:
+    >> RealDigits[1 - 10^-100, 10, 5]
+     = {{9, 9, 9, 9, 9}, 0}
+    >> RealDigits[Sqrt[104], 10, 1, -1]
+     = {{1}, 0}
+
     RealDigits gives Indeterminate if more digits than the precision are requested:
     >> RealDigits[123.45, 10, 18]
      = {{1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Indeterminate, Indeterminate}, 3}
 
-    Return 25 digits of in base 10:
+    Return 25 digits in base 10:
     >> RealDigits[Pi, 10, 25]
      = {{3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6, 2, 6, 4, 3}, 1}
 
@@ -386,9 +421,14 @@ class RealDigits(Builtin):
 
     attributes = A_LISTABLE | A_PROTECTED
 
+    # Between one and four arguments are allowed.
+    eval_error = Builtin.generic_argument_error
+    expected_args = range(1, 5)
+
     messages = {
         "realx": "The value `1` is not a real number.",
         "ndig": "The number of digits to return cannot be determined.",
+        "fnumx": "The value `1` did not evaluate to a sufficiently precise finite number.",
         "rbase": "Base `1` is not a real number greater than 1.",
         "intm": "Machine-sized integer expected at position 4 in `1`.",
     }
@@ -400,19 +440,19 @@ class RealDigits(Builtin):
         # expr = Expression(SymbolRealDigits, n)
         py_n = abs(n.value)
         py_b = b.value
-        if check_finite_decimal(n.denominator().int_value) and not py_b % 2:
+        if py_b < 2:
+            evaluation.message("RealDigits", "rbase", b)
+            return None
+        if check_finite_decimal(get_int_value(n.denominator())) and not py_b % 2:
             return self.eval_with_base(n, b, evaluation)
-        else:
-            exp = log_n_b(py_n, py_b)
-            head, tails = convert_repeating_decimal(
-                py_n.as_numer_denom()[0], py_n.as_numer_denom()[1], py_b
-            )
-
-            elements = [Integer(int(x)) for x in head if x != "0"]
-
-            elements.append(from_python(tails))
-            list_expr = ListExpression(*elements)
-        return ListExpression(list_expr, Integer(exp))
+        numerator, denominator = py_n.as_numer_denom()
+        digits, period, exponent = rational_digits(
+            int(numerator), int(denominator), py_b
+        )
+        elements = [Integer(d) for d in digits]
+        if period:
+            elements.append(ListExpression(*(Integer(d) for d in period)))
+        return ListExpression(ListExpression(*elements), Integer(exponent))
 
     def eval_rational_without_base(self, n, evaluation):
         "%(name)s[n_Rational]"
@@ -422,7 +462,7 @@ class RealDigits(Builtin):
     def eval(self, n, evaluation):
         "%(name)s[n_]"
 
-        # Handling the testcases that throw the error message and return the
+        # Handling the test cases that throw the error message and return the
         # output that doesn't include `base` argument
         if isinstance(n, Symbol) and n.name.startswith("System`"):
             evaluation.message("RealDigits", "ndig", n)
@@ -442,28 +482,26 @@ class RealDigits(Builtin):
         rational_no = (
             True if isinstance(n, Rational) else False
         )  # it is used for checking whether the input n is a rational or not
-        py_b = b.int_value
-        if isinstance(n, (Expression, Symbol, Rational)):
-            pos_len = abs(pos) + 1 if pos is not None and pos < 0 else 1
-            if nr_elements is not None:
-                # we can't use eval_n here because we have the two-argument form
-                n = Expression(
-                    SymbolN,
-                    n,
-                    Integer(int(mpmath.log(py_b ** (nr_elements + pos_len), 10)) + 1),
-                ).evaluate(evaluation)
-            else:
-                if rational_no:
-                    n = eval_N(n, evaluation)
-                else:
-                    evaluation.message("RealDigits", "ndig", expr)
-                    return
-
-        py_n = abs(n.value)
-
-        if not py_b > 1:
+        if (py_b := get_int_value(b)) is None or py_b <= 1:
             evaluation.message("RealDigits", "rbase", py_b)
             return
+
+        if isinstance(n, (Expression, Symbol, Rational)):
+            if nr_elements is not None:
+                result = real_digits_truncated(n, py_b, nr_elements, pos, evaluation)
+                if result is None:
+                    return None
+                digits, exponent = result
+                return ListExpression(
+                    ListExpression(*(Integer(d) for d in digits)), Integer(exponent)
+                )
+            if rational_no:
+                n = eval_N(n, evaluation)
+            else:
+                evaluation.message("RealDigits", "ndig", expr)
+                return
+
+        py_n = abs(n.value)
 
         if isinstance(py_n, complex):
             evaluation.message("RealDigits", "realx", expr)
@@ -559,13 +597,11 @@ class RealDigits(Builtin):
         if pos is not None:
             elements.append(from_python(pos))
         expr = Expression(SymbolRealDigits, n, b, length, *elements)
-        if not (isinstance(length, Integer) and length.int_value >= 0):
+        if not (isinstance(length, Integer) and (int_length := length.int_value) >= 0):
             evaluation.message("RealDigits", "intnm", Integer3, expr)
             return
 
-        return self.eval_with_base(
-            n, b, evaluation, nr_elements=length.int_value, pos=pos
-        )
+        return self.eval_with_base(n, b, evaluation, nr_elements=int_length, pos=pos)
 
     def eval_with_base_length_and_precision(self, n, b, length, p, evaluation):
         """%(name)s[n_?NumericQ, b_Integer, length_, p_]"""
@@ -585,7 +621,7 @@ class MaxPrecision(Predefined):
     <dl>
       <dt>'\$MaxPrecision'
       <dd>represents the maximum number of digits of precision permitted \
-          in abitrary-precision numbers.
+          in arbitrary-precision numbers.
     </dl>
 
     >> $MaxPrecision
@@ -611,6 +647,52 @@ class MaxPrecision(Predefined):
     }
 
     summary_text = "settable global maximum precision bound variable"
+
+
+class MaxExtraPrecision(Predefined):
+    r"""
+    <url>:WMA link:https://reference.wolfram.com/language/ref/\$MaxExtraPrecision.html</url>
+
+    <dl>
+      <dt>'\$MaxExtraPrecision'
+      <dd>is the largest number of digits beyond the requested precision \
+          that 'N' uses to reach it.
+    </dl>
+
+    >> $MaxExtraPrecision
+     = 50.
+
+    'N' adds digits when a computation loses them:
+    >> N[Pi - 314159/100000, 20] // Precision
+     = 20.
+
+    When that is not enough, the result has fewer digits:
+    >> $MaxExtraPrecision = 5;
+    >> N[Pi - 314159265358979/100000000000000, 20]
+     : Internal precision limit $MaxExtraPrecision = 5. reached while evaluating -314159265358979 / 100000000000000 + Pi.
+     = 3.238462643×10^-15
+
+    >> $MaxExtraPrecision = -1
+     : Cannot set $MaxExtraPrecision to -1; value must be a non-negative number or Infinity.
+     = -1
+    >> $MaxExtraPrecision
+     = 5
+
+    #> $MaxExtraPrecision = 50.;
+    """
+
+    attributes = A_NO_ATTRIBUTES
+    messages = {
+        "precset": "Cannot set `1` to `2`; value must be a non-negative number or Infinity.",
+    }
+
+    name = "$MaxExtraPrecision"
+
+    rules = {
+        "$MaxExtraPrecision": "50.",
+    }
+
+    summary_text = "settable limit on extra digits used to reach a precision"
 
 
 class MachineEpsilon_(Predefined):
@@ -697,7 +779,7 @@ class MinPrecision(Builtin):
     <dl>
       <dt>'\$MinPrecision'
       <dd>represents the minimum number of digits of precision permitted in \
-          abitrary-precision numbers.
+          arbitrary-precision numbers.
     </dl>
 
     >> $MinPrecision
@@ -737,7 +819,7 @@ class Precision(Builtin):
       <dd>examines the number of significant digits of $expr$.
     </dl>
 
-    <i>Note that the result could be slightly different than the obtained \
+    <i>Note that the result could be slightly different than the one obtained \
     in WMA, due to differences in the internal representation of the real numbers.</i>
 
     The precision of an exact number, e.g., an Integer, is 'Infinity':
@@ -761,8 +843,12 @@ class Precision(Builtin):
 
     In compound expressions, the 'Precision' is fixed by the number with \
     the lowest 'Precision':
-    >> Precision[{{1, 1.`},{1.`5, 1.`10}}]
+    >> Precision[{{1, 1.`20},{1.`5, 1.`10}}]
      = 5.
+
+    A machine number makes it 'MachinePrecision':
+    >> Precision[{{1, 1.`},{1.`5, 1.`10}}]
+     = MachinePrecision
 
     In general, 'Accuracy'[$z$] == 'Precision'[$z$] + 'Log'[$z$] \
     for non-zero Real values:
@@ -770,7 +856,7 @@ class Precision(Builtin):
     >> (Accuracy[z] == Precision[z] + Log[z])/.z-> 37.`
      = True
 
-    Following WMA, values in Machine Real representation starting with '0.' are values are special:
+    Following WMA, values in Machine Real representation starting with '0.' are special:
     >> Precision[0.]
      = MachinePrecision
 
@@ -784,16 +870,129 @@ class Precision(Builtin):
     /doc/reference-of-built-in-symbols/atomic-elements-of-expressions/representation-of-numbers/accuracy/</url>.
     """
 
+    eval_error = Builtin.generic_argument_error
+    expected_args = 1
+
     summary_text = "find the precision of a number"
 
     def eval(self, z, evaluation: Evaluation):
         """Precision[z_]"""
-        if isinstance(z, MachineReal):
+        # As in WMA, a machine number anywhere in z makes it MachinePrecision.
+        if has_machine_number(z):
             return SymbolMachinePrecision
 
         prec = eval_Precision(z)
         if prec is None:
             return SymbolInfinity
-        if prec == MACHINE_PRECISION_VALUE:
-            return SymbolMachinePrecision
         return MachineReal(prec)
+
+
+class SetAccuracy(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/SetAccuracy.html</url>
+
+    <dl>
+      <dt>'SetAccuracy'[$expr$, $a$]
+      <dd>gives $expr$ with every number in it set to $a$ digits of \
+          accuracy.
+    </dl>
+
+    >> SetAccuracy[150.5, 20] // Precision
+     = 22.1775
+
+    A number with no digit left becomes a zero:
+    >> SetAccuracy[0.001, 2] // Accuracy
+     = 2.
+
+    'Infinity' gives the exact value of each number:
+    >> SetAccuracy[0.5, Infinity]
+     = 1 / 2
+    """
+
+    eval_error = Builtin.generic_argument_error
+    expected_args = 2
+
+    messages = {
+        "accbd": "Requested accuracy `1` is not a real number within the allowable range.",
+    }
+
+    summary_text = "set the accuracy of the numbers in an expression"
+
+    def eval(self, expr, accuracy, evaluation: Evaluation):
+        "SetAccuracy[expr_, accuracy_]"
+        if is_infinity(accuracy):
+            target = float("inf")
+        elif isinstance(accuracy, (Integer, Rational, Real)):
+            target = float(accuracy.value)
+        else:
+            evaluation.message("SetAccuracy", "accbd", accuracy)
+            return None
+        return eval_SetAccuracy(expr, target, evaluation)
+
+
+class SetPrecision(Builtin):
+    """
+    <url>:WMA link:https://reference.wolfram.com/language/ref/SetPrecision.html</url>
+
+    <dl>
+      <dt>'SetPrecision'[$expr$, $p$]
+      <dd>gives $expr$ with every number in it set to $p$ digits of \
+          precision.
+    </dl>
+
+    >> SetPrecision[1/3, 20]
+     = 0.33333333333333333333
+
+    An inexact number keeps its binary value:
+    >> SetPrecision[0.1, 20]
+     = 0.10000000000000000555
+
+    Numeric constants are evaluated:
+    >> SetPrecision[f[Pi, x], 20]
+     = f[3.1415926535897932385, x]
+
+    'Infinity' gives the exact value of each number:
+    >> SetPrecision[0.1, Infinity]
+     = 3602879701896397 / 36028797018963968
+    """
+
+    eval_error = Builtin.generic_argument_error
+    expected_args = 2
+
+    messages = {
+        "precbd": (
+            "Requested precision `1` is not a machine-sized real number "
+            "between $MinPrecision and $MaxPrecision."
+        ),
+        "precsm": (
+            "Requested precision `1` is smaller than $MinPrecision. "
+            "Using $MinPrecision instead."
+        ),
+        "preclg": (
+            "Requested precision `1` is larger than $MaxPrecision. "
+            "Using $MaxPrecision instead."
+        ),
+    }
+
+    summary_text = "set the precision of the numbers in an expression"
+
+    def eval(self, expr, precision, evaluation: Evaluation):
+        "SetPrecision[expr_, precision_]"
+        if precision is SymbolMachinePrecision:
+            target = None
+        elif is_infinity(precision):
+            target = float("inf")
+        elif isinstance(precision, (Integer, Rational, Real)):
+            target = float(precision.value)
+            min_precision = get_float_inf(SymbolMinPrecision, evaluation)
+            max_precision = get_float_inf(SymbolMaxPrecision, evaluation)
+            if min_precision is not None and target < min_precision:
+                evaluation.message("SetPrecision", "precsm", precision)
+                target = min_precision
+            elif max_precision is not None and target > max_precision:
+                evaluation.message("SetPrecision", "preclg", precision)
+                target = max_precision
+        else:
+            evaluation.message("SetPrecision", "precbd", precision)
+            return None
+        return eval_SetPrecision(expr, target, evaluation)

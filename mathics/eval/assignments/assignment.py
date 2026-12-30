@@ -11,12 +11,18 @@ found in module `mathics.builtin.assignments.assignment`.
 
 from typing import Final, Optional
 
-from mathics.core.assignment import is_protected, rejected_because_protected, unwrap_lhs
-from mathics.core.atoms import Integer, Integer1
+from mathics.core.assignment import (
+    is_protected,
+    nvalue_pattern_from_wma,
+    rejected_because_protected,
+    unwrap_lhs,
+)
+from mathics.core.atoms import Integer, Integer1, Rational, Real
 from mathics.core.definitions import BOX_FORMS
 from mathics.core.element import BaseElement, EvalMixin
 from mathics.core.evaluation import (
     MAX_RECURSION_DEPTH,
+    MIN_RECURSION_LIMIT,
     Evaluation,
     set_python_recursion_limit,
 )
@@ -39,6 +45,7 @@ from mathics.core.systemsymbols import (
     SymbolCondition,
     SymbolDefault,
     SymbolDirectedInfinity,
+    SymbolHold,
     SymbolHoldPattern,
     SymbolMachinePrecision,
     SymbolMakeBoxes,
@@ -400,6 +407,22 @@ def eval_assign_definition_values(
     if rules is None:
         evaluation.message(op_name, "vrule", lhs, rhs)
         raise AssignmentException(lhs, None)
+    # As in WMA, one HoldPattern level around a rule pattern only protects it
+    # from evaluation and is not part of the stored pattern. Otherwise a later
+    # `f[1] = ...` would not replace the rule from `DownValues[f] = {HoldPattern[f[1]] :> ...}`.
+    rules = [
+        (
+            RewriteRule(rule.pattern.expr.elements[0], rule.replace)
+            if rule.pattern.expr.has_form(SymbolHoldPattern, 1)
+            else rule
+        )
+        for rule in rules
+    ]
+    if lhs_name == "System`NValues":
+        rules = [
+            RewriteRule(nvalue_pattern_from_wma(rule.pattern.expr), rule.replace)
+            for rule in rules
+        ]
     evaluation.definitions.set_values(tag, lhs_name, rules)
     return True
 
@@ -471,11 +494,15 @@ def eval_assign_format(
         ]
     lhs = lhs.elements[0]
     lhs_unwrapped = unwrap_expression(lhs)
-    lhs_unwrapped = (
-        lhs_unwrapped.get_head()
-        if not isinstance(lhs_unwrapped, Symbol)
-        else lhs_unwrapped
-    )
+    # For a named pattern or a blank, as in Format[t_h] or Format[_h],
+    # keep the pattern: the tag is h, which is found inside it below.
+    # Otherwise, the tag is the head, as in Format[h[x_]].
+    if not (
+        isinstance(lhs_unwrapped, Symbol)
+        or lhs_unwrapped.has_form(SymbolPattern, 2)
+        or lhs_unwrapped.get_head() in BLANK_PATTERN_HEADS
+    ):
+        lhs_unwrapped = lhs_unwrapped.get_head()
     target_symbol_names = collect_lhs_names_and_upset_dont_allow_custom(
         target_symbol_names, upset, op_name, lhs, lhs_unwrapped, evaluation
     )
@@ -694,7 +721,7 @@ def eval_assign_minprecision(
     rhs_int_value = get_int_value(rhs)
     # $MinPrecision = Infinity is not allowed
     if rhs_int_value is not None and rhs_int_value >= 0:
-        max_prec = evaluation.definitions.get_config_value("$MaxPrecision")
+        max_prec = evaluation.definitions.get_config_value("System`$MaxPrecision")
         if max_prec is not None and max_prec < rhs_int_value:
             evaluation.message("$MinPrecision", "preccon", SymbolMinPrecision)
             raise AssignmentException(lhs, None)
@@ -738,13 +765,32 @@ def eval_assign_maxprecision(
     if rhs.has_form(SymbolDirectedInfinity, 1) and get_int_value(rhs.elements[0]) == 1:
         return False
     if (rhs_int_value := get_int_value(rhs)) is not None and rhs_int_value > 0:
-        min_prec = evaluation.definitions.get_config_value("$MinPrecision")
+        min_prec = evaluation.definitions.get_config_value("System`$MinPrecision")
         if min_prec is not None and rhs_int_value < min_prec:
             evaluation.message("$MaxPrecision", "preccon", SymbolMaxPrecision)
             raise AssignmentException(lhs, None)
         return False
 
     evaluation.message(lhs_name, "precset", lhs, rhs)
+    raise AssignmentException(lhs, None)
+
+
+def eval_assign_max_extra_precision(
+    op_name: str,
+    lhs: BaseElement,
+    rhs: BaseElement,
+    evaluation: Evaluation,
+) -> bool:
+    """
+    Implement the assignment to the `$MaxExtraPrecision` symbol, which
+    must be a non-negative number or Infinity.
+    """
+    if rhs.has_form(SymbolDirectedInfinity, 1) and get_int_value(rhs.elements[0]) == 1:
+        return False
+    if isinstance(rhs, (Integer, Rational, Real)) and rhs.value >= 0:
+        return False
+
+    evaluation.message(lhs.get_name(), "precset", lhs, rhs)
     raise AssignmentException(lhs, None)
 
 
@@ -1009,6 +1055,7 @@ def eval_assign_n(
         lhs = Expression(SymbolN, lhs.elements[0], nprec)
     else:
         nprec = lhs.elements[1]
+        lhs = nvalue_pattern_from_wma(lhs)
 
     lhs_unwrapped = unwrap_expression(lhs.elements[0])
 
@@ -1083,7 +1130,13 @@ def eval_assign_part(
         evaluation.message(op_name, "noval", lhs_symbol)
         return False
     indices = lhs.elements[1:]
-    return eval_Part([rule], indices, evaluation, rhs)
+    # The value is changed in place, inside a holder so that the value
+    # itself can be replaced too: l[[0]] = f turns the List l into f[...].
+    holder = Expression(SymbolHold, rule)
+    result = eval_Part([holder], [Integer1, *indices], evaluation, rhs)
+    if holder.elements[0] is not rule:
+        defs.set_ownvalue(lhs_name, holder.elements[0])
+    return result
 
 
 def eval_assign_random_state(
@@ -1143,7 +1196,9 @@ def eval_assign_recursion_limit(
     Set ownvalue for the $RecursionLimit symbol.
     """
     rhs_int_value = get_int_value(rhs)
-    if rhs_int_value is None or not (20 <= rhs_int_value <= MAX_RECURSION_DEPTH):
+    if rhs_int_value is None or not (
+        MIN_RECURSION_LIMIT <= rhs_int_value <= MAX_RECURSION_DEPTH
+    ):
         evaluation.message("$RecursionLimit", "limset", rhs)
         raise AssignmentException(lhs, None)
     try:
@@ -1297,7 +1352,7 @@ def find_value_role_symbol_name(
         evaluation.message(lhs_name, "value_role", Symbol(lhs_name), Symbol(value_role))
         raise AssignmentException(lhs, None)
     if is_protected(value_role, evaluation.definitions):
-        evaluation.message(lhs, "wrsym", Symbol(value_role))
+        evaluation.message(lhs_name, "wrsym", Symbol(value_role))
         raise AssignmentException(lhs, None)
     return value_role
 
@@ -1655,6 +1710,7 @@ EVAL_ASSIGN_SPECIAL_SYMBOLS = {
     "System`$HistoryLength": eval_assign_line_number_and_history_length,
     "System`$IterationLimit": eval_assign_iteration_limit,
     "System`$Line": eval_assign_line_number_and_history_length,
+    "System`$MaxExtraPrecision": eval_assign_max_extra_precision,
     "System`$MaxPrecision": eval_assign_maxprecision,
     "System`$MinPrecision": eval_assign_minprecision,
     "System`$ModuleNumber": eval_assign_module_number,

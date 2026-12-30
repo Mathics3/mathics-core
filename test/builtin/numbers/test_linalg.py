@@ -2,6 +2,7 @@
 """
 Unit tests for mathics.builtins.numbers.linalg
 """
+
 from test.helper import check_arg_counts, check_evaluation
 
 import pytest
@@ -229,22 +230,22 @@ def test_inverse(str_expr, str_expected, fail_msg, warnings):
             "A = Array[a, {2,2}]; eigvals=Eigenvalues[A.ConjugateTranspose[A]]",
             None,
             (
-                "{-Sqrt[(a[1, 1] Conjugate[a[1, 1]] + a[1, 2] Conjugate[a[1, 2]] + "
-                "a[2, 1] Conjugate[a[2, 1]] + a[2, 2] Conjugate[a[2, 2]]) ^ 2 - "
-                "4 (a[1, 1] Conjugate[a[1, 1]] + a[1, 2] Conjugate[a[1, 2]]) "
-                "(a[2, 1] Conjugate[a[2, 1]] + a[2, 2] Conjugate[a[2, 2]]) + "
-                "4 (a[1, 1] Conjugate[a[2, 1]] + a[1, 2] Conjugate[a[2, 2]]) "
-                "(a[2, 1] Conjugate[a[1, 1]] + a[2, 2] Conjugate[a[1, 2]])] / 2 "
-                "+ a[1, 1] Conjugate[a[1, 1]] / 2 + a[1, 2] Conjugate[a[1, 2]] / 2 + "
-                "a[2, 1] Conjugate[a[2, 1]] / 2 + a[2, 2] Conjugate[a[2, 2]] / 2, "
-                "Sqrt[(a[1, 1] Conjugate[a[1, 1]] + a[1, 2] Conjugate[a[1, 2]] + "
-                "a[2, 1] Conjugate[a[2, 1]] + a[2, 2] Conjugate[a[2, 2]]) ^ 2 - "
-                "4 (a[1, 1] Conjugate[a[1, 1]] + a[1, 2] Conjugate[a[1, 2]]) "
-                "(a[2, 1] Conjugate[a[2, 1]] + a[2, 2] Conjugate[a[2, 2]]) + 4 "
-                "(a[1, 1] Conjugate[a[2, 1]] + a[1, 2] Conjugate[a[2, 2]]) "
-                "(a[2, 1] Conjugate[a[1, 1]] + a[2, 2] Conjugate[a[1, 2]])] / 2 + "
-                "a[1, 1] Conjugate[a[1, 1]] / 2 + a[1, 2] Conjugate[a[1, 2]] / 2 + "
-                "a[2, 1] Conjugate[a[2, 1]] / 2 + a[2, 2] Conjugate[a[2, 2]] / 2}"
+                "{a[1, 1] Conjugate[a[1, 1]] / 2 + a[1, 2] Conjugate[a[1, 2]] / 2 + "
+                "a[2, 1] Conjugate[a[2, 1]] / 2 + a[2, 2] Conjugate[a[2, 2]] / 2 - "
+                "Sqrt[4 (a[2, 1] Conjugate[a[1, 1]] + a[2, 2] Conjugate[a[1, 2]]) "
+                "(a[1, 1] Conjugate[a[2, 1]] + a[1, 2] Conjugate[a[2, 2]]) - 4 (a[1, "
+                "1] Conjugate[a[1, 1]] + a[1, 2] Conjugate[a[1, 2]]) (a[2, 1] "
+                "Conjugate[a[2, 1]] + a[2, 2] Conjugate[a[2, 2]]) + (a[1, 1] "
+                "Conjugate[a[1, 1]] + a[1, 2] Conjugate[a[1, 2]] + a[2, 1] "
+                "Conjugate[a[2, 1]] + a[2, 2] Conjugate[a[2, 2]]) ^ 2] / 2, a[1, 1] "
+                "Conjugate[a[1, 1]] / 2 + a[1, 2] Conjugate[a[1, 2]] / 2 + a[2, 1] "
+                "Conjugate[a[2, 1]] / 2 + a[2, 2] Conjugate[a[2, 2]] / 2 + Sqrt[4 "
+                "(a[2, 1] Conjugate[a[1, 1]] + a[2, 2] Conjugate[a[1, 2]]) (a[1, 1] "
+                "Conjugate[a[2, 1]] + a[1, 2] Conjugate[a[2, 2]]) - 4 (a[1, 1] "
+                "Conjugate[a[1, 1]] + a[1, 2] Conjugate[a[1, 2]]) (a[2, 1] "
+                "Conjugate[a[2, 1]] + a[2, 2] Conjugate[a[2, 2]]) + (a[1, 1] "
+                "Conjugate[a[1, 1]] + a[1, 2] Conjugate[a[1, 2]] + a[2, 1] "
+                "Conjugate[a[2, 1]] + a[2, 2] Conjugate[a[2, 2]]) ^ 2] / 2}"
             ),
             None,  # "Sympy issue #1156",
         ),
@@ -252,14 +253,14 @@ def test_inverse(str_expr, str_expected, fail_msg, warnings):
             "eigvals[[1]] // FullSimplify",
             None,
             (
-                "-Sqrt[(a[1, 1] Conjugate[a[1, 1]] + a[1, 2] Conjugate[a[1, 2]] + "
-                "a[2, 1] Conjugate[a[2, 1]] + a[2, 2] Conjugate[a[2, 2]]) ^ 2 - "
-                "4 a[1, 1] a[2, 2] Conjugate[a[1, 1]] Conjugate[a[2, 2]] - "
-                "4 a[1, 2] a[2, 1] Conjugate[a[1, 2]] Conjugate[a[2, 1]] + "
-                "4 a[1, 1] a[2, 2] Conjugate[a[1, 2]] Conjugate[a[2, 1]] + "
-                "4 a[1, 2] a[2, 1] Conjugate[a[1, 1]] Conjugate[a[2, 2]]] / 2 + "
                 "a[1, 1] Conjugate[a[1, 1]] / 2 + a[1, 2] Conjugate[a[1, 2]] / 2 + "
-                "a[2, 1] Conjugate[a[2, 1]] / 2 + a[2, 2] Conjugate[a[2, 2]] / 2"
+                "a[2, 1] Conjugate[a[2, 1]] / 2 + a[2, 2] Conjugate[a[2, 2]] / 2 - "
+                "Sqrt[-4 a[1, 2] a[2, 1] Conjugate[a[1, 2]] Conjugate[a[2, 1]] + 4 "
+                "a[1, 1] a[2, 2] Conjugate[a[1, 2]] Conjugate[a[2, 1]] + 4 a[1, 2] "
+                "a[2, 1] Conjugate[a[1, 1]] Conjugate[a[2, 2]] - 4 a[1, 1] a[2, 2] "
+                "Conjugate[a[1, 1]] Conjugate[a[2, 2]] + (a[1, 1] Conjugate[a[1, 1]] + "
+                "a[1, 2] Conjugate[a[1, 2]] + a[2, 1] Conjugate[a[2, 1]] + a[2, 2] "
+                "Conjugate[a[2, 2]]) ^ 2] / 2"
             ),
             None,  # "Sympy issue #1156",
         ),
@@ -268,6 +269,50 @@ def test_inverse(str_expr, str_expected, fail_msg, warnings):
             None,
             ("{10 - 3 Sqrt[11], 10 + 3 Sqrt[11]}"),
             None,  # "Sympy issue #1156",
+        ),
+        # A matrix with one column stays a matrix.
+        (
+            "Inverse[{{2}}]",
+            None,
+            "{{1 / 2}}",
+            "Inverse of a 1x1 matrix is a 1x1 matrix, not a vector",
+        ),
+        (
+            "RowReduce[{{1}, {2}}]",
+            None,
+            "{{1}, {0}}",
+            "RowReduce of a one-column matrix keeps its column shape",
+        ),
+        (
+            "MatrixPower[{{2}}, 3]",
+            None,
+            "{{8}}",
+            "MatrixPower of a 1x1 matrix is a 1x1 matrix",
+        ),
+        (
+            "MatrixExp[{{0}}]",
+            None,
+            "{{1}}",
+            "MatrixExp of a 1x1 matrix is a 1x1 matrix",
+        ),
+        (
+            "PseudoInverse[{{1, 2}}]",
+            None,
+            "{{1 / 5}, {2 / 5}}",
+            "PseudoInverse of a 1x2 matrix is a 2x1 matrix, not a vector",
+        ),
+        (
+            "Last[QRDecomposition[{{3}, {4}}]]",
+            None,
+            "{{5}}",
+            "R factor of a one-column matrix is a 1x1 matrix",
+        ),
+        # A solution of a linear system is still a vector.
+        (
+            "LinearSolve[{{2}}, {4}]",
+            None,
+            "{2}",
+            "LinearSolve with a vector right-hand side returns a vector",
         ),
     ],
 )
@@ -281,4 +326,164 @@ def test_linalg(str_expr, msgs, str_expected, fail_msg):
         hold_expected=True,
         failure_message=fail_msg,
         expected_messages=msgs,
+    )
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "msgs", "str_expected"),
+    [
+        (
+            "RowReduce[{{1, 0, 4}, {2, 0, 3}, {2, 1, 2}}, Modulus -> 5]",
+            None,
+            "{{1, 0, 4}, {0, 1, 4}, {0, 0, 0}}",
+        ),
+        ("RowReduce[{{1, 1}, {1, 1}}, Modulus -> 2]", None, "{{1, 1}, {0, 0}}"),
+        ("RowReduce[{{1/2, 1}, {1, 3}}, Modulus -> 3]", None, "{{1, 0}, {0, 1}}"),
+        ("RowReduce[{{-1, 2}, {3, -4}}, Modulus -> 0]", None, "{{1, 0}, {0, 1}}"),
+        ("NullSpace[{{1, 1}, {1, 1}}, Modulus -> 2]", None, "{{1, 1}}"),
+        ("NullSpace[{{1, 1, 1}}, Modulus -> 7]", None, "{{6, 0, 1}, {6, 1, 0}}"),
+        ("NullSpace[{{1, 0}, {0, 1}}, Modulus -> 3]", None, "{}"),
+        (
+            "NullSpace[{{1, 0, 4}, {2, 0, 3}, {2, 1, 2}}, Modulus -> 5]",
+            None,
+            "{{1, 1, 1}}",
+        ),
+        ("MatrixRank[{{1, 0, 4}, {2, 0, 3}, {2, 1, 2}}, Modulus -> 5]", None, "2"),
+        ("MatrixRank[{{2, 4}, {6, 8}}, Modulus -> 2]", None, "0"),
+        ("Inverse[{{1, 1}, {0, 1}}, Modulus -> 2]", None, "{{1, 1}, {0, 1}}"),
+        ("Inverse[{{12, -2}, {1, 3}}, Modulus -> 5]", None, "{{1, 4}, {3, 4}}"),
+        (
+            "Head[Inverse[{{1, 1}, {1, 1}}, Modulus -> 2]]",
+            ("The matrix {{1, 1}, {1, 1}} is singular.",),
+            "Inverse",
+        ),
+        (
+            "Head[Inverse[{{1, 2}, {3, 4}}, Modulus -> 2]]",
+            ("The matrix {{1, 2}, {3, 4}} is singular.",),
+            "Inverse",
+        ),
+        ("LinearSolve[{{1, 1}, {0, 1}}, {1, 0}, Modulus -> 2]", None, "{1, 0}"),
+        (
+            "LinearSolve[{{1, 1, 1}, {1, 2, 3}, {1, 4, 9}}, {1, 2, 3}, Modulus -> 47]",
+            None,
+            "{23, 2, 23}",
+        ),
+        ("LinearSolve[{{1, 1}, {1, 1}}, {1, 1}, Modulus -> 2]", None, "{1, 0}"),
+        (
+            "Head[LinearSolve[{{1, 1}, {1, 1}}, {1, 0}, Modulus -> 2]]",
+            ("Linear equation encountered that has no solution.",),
+            "LinearSolve",
+        ),
+        # Left unevaluated: a modulus that is not a prime, a symbolic entry,
+        # and a denominator that is not invertible.
+        (
+            "Head[NullSpace[{{1, 2}, {3, 2}}, Modulus -> 6]]",
+            None,
+            "NullSpace",
+        ),
+        (
+            "Head[MatrixRank[{{1, 2}, {3, 2}}, Modulus -> x]]",
+            None,
+            "MatrixRank",
+        ),
+        (
+            "Head[RowReduce[{{a, 1}, {1, 3}}, Modulus -> 3]]",
+            None,
+            "RowReduce",
+        ),
+        (
+            "Head[RowReduce[{{1/3, 1}, {1, 3}}, Modulus -> 3]]",
+            None,
+            "RowReduce",
+        ),
+    ],
+)
+def test_linalg_modulus(str_expr, msgs, str_expected):
+    check_evaluation(
+        str_expr,
+        str_expected,
+        to_string_expr=True,
+        to_string_expected=True,
+        hold_expected=True,
+        expected_messages=msgs,
+    )
+
+
+def test_linalg_modulus_random():
+    """Check the modular results against their defining properties."""
+    check_evaluation(
+        "SeedRandom[42]; "
+        "And @@ Table[Module[{m, p, ns, rr, rk, x},"
+        "  m = RandomInteger[{-5, 5}, {6, 8}]; p = {2, 3, 7}[[Mod[k, 3] + 1]];"
+        "  ns = NullSpace[m, Modulus -> p];"
+        "  rr = RowReduce[m, Modulus -> p];"
+        "  rk = MatrixRank[m, Modulus -> p];"
+        "  x = LinearSolve[m, m . Range[8], Modulus -> p];"
+        "  And["
+        "    Length[ns] + rk == 8,"
+        "    ns === {} || Union[Flatten[Mod[m . Transpose[ns], p]]] === {0},"
+        "    Mod[m . x - m . Range[8], p] === Table[0, 6],"
+        "    Count[rr, Except[{0 ..}]] == rk]],"
+        "  {k, 30}]",
+        "True",
+    )
+    check_evaluation(
+        "SeedRandom[7]; "
+        "And @@ Table[Module[{m, inv},"
+        "  m = RandomInteger[{0, 6}, {5, 5}];"
+        "  inv = Quiet[Inverse[m, Modulus -> 7]];"
+        "  Head[inv] === Inverse || Mod[m . inv, 7] === IdentityMatrix[5]],"
+        "  {k, 30}]",
+        "True",
+    )
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected", "fail_msg", "warnings"),
+    [
+        (None, None, None, None),
+        # Inexact matrices: the stabilizing solution, as in WMA.
+        (
+            "DiscreteRiccatiSolve[{{{1/2}}, {{1}}}, {{{1.}}, {{1}}}] - N[{{8/(-1 + Sqrt[65])}}] // Chop",
+            "{{0}}",
+            "1 by 1, against the exact solution",
+            tuple(),
+        ),
+        (
+            "x = DiscreteRiccatiSolve[{a = {{1, 1}, {0, 1}}, b = {{0}, {1.}}}, {q = {{1, 0}, {0, 1}}, r = {{1}}}]; "
+            "Chop[Transpose[a] . x . a - x - Transpose[a] . x . b . Inverse[r + Transpose[b] . x . b] . Transpose[b] . x . a + q]",
+            "{{0, 0}, {0, 0}}",
+            "the solution satisfies the equation",
+            tuple(),
+        ),
+        # Exact matrices: WMA gives algebraic numbers; left unevaluated.
+        (
+            "DiscreteRiccatiSolve[{{{1/2}}, {{1}}}, {{{1}}, {{1}}}]",
+            "DiscreteRiccatiSolve[{{{1 / 2}}, {{1}}}, {{{1}}, {{1}}}]",
+            "exact input",
+            tuple(),
+        ),
+        # Not a matrix, or of the wrong shape: unevaluated.
+        (
+            "DiscreteRiccatiSolve[{{{1, 2}}, {{1}}}, {{{1.}}, {{1}}}]",
+            "DiscreteRiccatiSolve[{{{1, 2}}, {{1}}}, {{{1.}}, {{1}}}]",
+            "a not square",
+            tuple(),
+        ),
+        (
+            "DiscreteRiccatiSolve[{{{2.}}, {{0.}}}, {{{1.}}, {{1.}}}]",
+            "DiscreteRiccatiSolve[{{{2.}}, {{0.}}}, {{{1.}}, {{1.}}}]",
+            "not stabilizable",
+            ("The matrix equation has no stabilizing solution.",),
+        ),
+        ("ClearAll[a, b, q, r, x]", "Null", None, None),
+    ],
+)
+def test_discrete_riccati_solve(str_expr, str_expected, fail_msg, warnings):
+    check_evaluation(
+        str_expr,
+        str_expected,
+        failure_message=fail_msg,
+        expected_messages=warnings,
+        hold_expected=True,
     )
