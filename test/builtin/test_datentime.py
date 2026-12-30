@@ -130,6 +130,18 @@ def test_datestring():
             "Check Leading 0",
         ),
         (
+            'DateString[{2020, 1, 5, 0, 0, 0}, {"Hour24Short", ":", "MinuteShort", ":", "SecondShort"}]',
+            None,
+            "0:0:0",
+            "Short elements keep one digit when the value is zero",
+        ),
+        (
+            'DateString[{2020, 1, 5, 0, 7, 30}, {"HourShort", ":", "MinuteShort", ":", "SecondShort"}]',
+            None,
+            "0:7:30",
+            "Short elements drop only a leading 0",
+        ),
+        (
             'DateString[{"DayName", "  ", "Month", "/", "YearShort"}]==DateString[Now[[1]], {"DayName", "  ", "Month", "/", "YearShort"}]',
             None,
             "True",
