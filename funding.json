@@ -60,7 +60,7 @@
                 "status": "active",
                 "name": "Maintenance and development",
                 "description": "Maintainer time for reviewing contributions, releases, fixing defects and keeping up with the Wolfram Language.",
-                "amount": 0,
+                "amount": 10000,
                 "currency": "USD",
                 "frequency": "yearly",
                 "channels": ["github-sponsors"]
