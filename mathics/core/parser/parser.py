@@ -298,7 +298,7 @@ class Parser:
                 break
             elif tag == "END":
                 self.get_more_input(token.pos)
-            elif tag == "LinearSyntaxStar" and result is None:
+            elif tag == "LinearSyntaxStar":
                 self.consume()
                 new_result = self.parse_box_escape(token, precedence)
             elif result is None and tag != "END":
