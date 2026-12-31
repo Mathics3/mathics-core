@@ -201,6 +201,30 @@ class Minus(PrefixOperator):
         return Integer(-x.value)
 
 
+class NonCommutativeMultiply(InfixOperator):
+    """
+    <url>:Non-commutative multiplication:
+    https://en.wikipedia.org/wiki/Non-commutative_ring</url> (<url>
+    :WMA:
+    https://reference.wolfram.com/language/ref/NonCommutativeMultiply.html</url>)
+
+    <dl>
+      <dt>'NonCommutativeMultiply'[$a$, $b$, ...]
+      <dt>$a$ '**' $b$ '**' ...
+      <dd>represents the non-commutative product of $a$, $b$, ...
+    </dl>
+
+    >> x ** 2
+     = x ** 2
+    >> a ** b ** c
+     = a ** b ** c
+    """
+
+    attributes = A_FLAT | A_ONE_IDENTITY | A_PROTECTED
+
+    summary_text = "non-commutative multiplication"
+
+
 class Plus(InfixOperator, SympyFunction):
     """
     <url>

@@ -603,3 +603,43 @@ def test_format_no_meaning_infix_does_not_evaluate_elements(str_expr, str_expect
         to_string_expected=False,
         expected_messages=None,
     )
+
+
+@pytest.mark.parametrize(
+    ("str_expr", "str_expected"),
+    [
+        ("x ** 2", "x ** 2"),
+        ("x ** y ** z", "x ** y ** z"),
+        ("x ** 2 // InputForm", "x**2"),
+        ("x ** 2 // StandardForm", "x**2"),
+        ("x ** 2 // TraditionalForm", "x**2"),
+        ("x ** 2 // TeXForm", r"x\text{**}2"),
+        ("x ** 2 // FullForm", "NonCommutativeMultiply[x, 2]"),
+        ("(a + b) ** c", "(a + b) ** c"),
+        ("(a . b) ** c", "(a . b) ** c"),
+        ("(a ** b) ^ 2", "(a ** b) ^ 2"),
+        ("a ^ 2 ** b", "a ^ 2 ** b"),
+        ("a ** (b ** c)", "a ** b ** c"),
+        ("a ** (b ** c) // FullForm", "NonCommutativeMultiply[a, b, c]"),
+        ("NonCommutativeMultiply[]", "NonCommutativeMultiply[]"),
+        ("NonCommutativeMultiply[a]", "a"),
+        ("Attributes[NonCommutativeMultiply]", "{Flat, OneIdentity, Protected}"),
+    ],
+)
+def test_non_commutative_multiply_format(str_expr, str_expected):
+    check_evaluation(
+        str_expr,
+        str_expected,
+        to_string_expr=True,
+        to_string_expected=True,
+        hold_expected=True,
+    )
+
+
+def test_non_commutative_multiply_format_held():
+    check_evaluation(
+        "fmtX = 5; fmtF[n_] := n^2; ToString[HoldForm[fmtF[3] ** fmtX], OutputForm]",
+        '"fmtF[3] ** fmtX"',
+        to_string_expr=False,
+        to_string_expected=False,
+    )
