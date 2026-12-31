@@ -40,12 +40,19 @@ What is decided:
   ``_h``, a literal of head ``h`` or an expression ``h[...]``. The same goes for ``f[u, v, x___]``, if
   its first arguments are at least as specific as ``u`` and ``v``.
 
-Patterns with a variable repeated (``f[x_, x_]``), other sequences, ``Optional``,
+* A pattern with a repeated variable, ``f[x_, x_]``, is more specific than
+  the same pattern with different variables, ``f[x_, y_]``: that two arguments
+  are the same is one more restriction. If the patterns are not the same, the
+  more specific one must also repeat its variables wherever the other does:
+  ``f[x_, x_]`` and ``f[x_, y_Integer]`` can not be compared.
+
+Other sequences, ``Optional``,
 ``Alternatives``, ``PatternTest``, ``Except``, ``Repeated``, Flat, OneIdentity
 and other patterns that are not recognized, are compared
 only for being the same expression.
 """
 
+from collections.abc import Sequence
 from enum import Enum
 from typing import Final
 
@@ -444,7 +451,7 @@ def _has_repeated_variables(pattern) -> bool:
             walk(sub.pattern)
         elif _is_condition(sub):
             walk(sub.pattern)
-        elif isinstance(sub, ExpressionPattern):
+        elif isinstance(sub, ExpressionPattern) or _plain_expression(sub):
             walk(sub.head)
             for element in sub.elements:
                 walk(element)
@@ -470,6 +477,14 @@ def _has_repeated_variables(pattern) -> bool:
 # FIXME: remove this. Callers should be using Symbol, not str.
 def _head_name(head) -> str | None:
     return head.name if isinstance(head, Symbol) else None
+
+
+def _implies_repetitions(groups: list, others: list) -> bool:
+    """
+    True if the arguments that must be the same according to `others` must also
+    be the same according to `groups` (see ``_repeated_positions()``).
+    """
+    return all(any(other <= group for group in groups) for other in others)
 
 
 def _is_blank(pattern) -> bool:
@@ -556,6 +571,47 @@ def _plain_expression(pattern) -> bool:
     )
 
 
+def _repeated_positions(pattern) -> list | None:
+    """
+    For each variable that is repeated in `pattern`, the set of the positions
+    where it is; ``[{(0,), (1, 0)}]`` for ``f[x_, g[x_]]``. None if a repeated
+    variable is inside a pattern whose parts do not have a fixed position in
+    the expression, like ``Alternatives`` or ``Optional``.
+    """
+    positions: dict = {}
+    # Variables inside other kinds of patterns.
+    unknown: set = set()
+
+    def walk(sub, position: tuple | None) -> None:
+        if _is_named(sub):
+            if position is None:
+                unknown.add(sub.varname)
+            positions.setdefault(sub.varname, []).append(position)
+            walk(sub.pattern, position)
+        elif _is_condition(sub) or _is_pattern_test(sub):
+            walk(sub.pattern, position)
+        elif isinstance(sub, ExpressionPattern) or _plain_expression(sub):
+            for index, element in enumerate((sub.head, *sub.elements)):
+                walk(element, None if position is None else position + (index - 1,))
+        else:
+            inner = getattr(sub, "pattern", None)
+            if inner is not None:
+                walk(inner, None)
+                return
+            for attribute in ("alternatives", "elements"):
+                children = getattr(sub, attribute, None)
+                if children:
+                    for child in children:
+                        walk(child, None)
+                    return
+
+    walk(pattern, ())
+    repeated = {name: found for name, found in positions.items() if len(found) > 1}
+    if unknown & repeated.keys():
+        return None
+    return [frozenset(found) for found in repeated.values()]
+
+
 def _trailing_sequence(pattern) -> tuple | None:
     """
     If `pattern` is an expression pattern whose last argument is a ``__`` or
@@ -588,9 +644,26 @@ def compare_patterns(a, b, extra_tests_a: tuple = (), extra_tests_b: tuple = ())
     `extra_tests_a` and `extra_tests_b` are conditions that are imposed on `a`
     and `b` from outside the patterns (see ``rhs_tests()``).
     """
-    if repeats_variables(a) or repeats_variables(b):
-        return EQUAL if a.expr.sameQ(b.expr) else INCOMPARABLE
-    return _compare(a, b, extra_tests_a, extra_tests_b)
+    relation = _compare(a, b, extra_tests_a, extra_tests_b)
+    if relation is INCOMPARABLE or not (repeats_variables(a) or repeats_variables(b)):
+        return relation
+    if is_literal_pattern(a) or is_literal_pattern(b) or a.expr.sameQ(b.expr):
+        return relation
+
+    groups_a, groups_b = _repeated_positions(a), _repeated_positions(b)
+    if groups_a is None or groups_b is None:
+        return INCOMPARABLE
+    a_has_b = _implies_repetitions(groups_a, groups_b)
+    b_has_a = _implies_repetitions(groups_b, groups_a)
+    if relation is EQUAL:
+        if a_has_b and b_has_a:
+            return EQUAL
+        if a_has_b:
+            return MORE_SPECIFIC
+        return LESS_SPECIFIC if b_has_a else INCOMPARABLE
+    if relation is MORE_SPECIFIC:
+        return MORE_SPECIFIC if a_has_b else INCOMPARABLE
+    return LESS_SPECIFIC if b_has_a else INCOMPARABLE
 
 
 def compatible(a: tuple | None, b: tuple | None) -> bool:
@@ -636,84 +709,196 @@ def element_discriminator(element) -> tuple | None:
     return None
 
 
-class SignatureIndex:
+class LessSpecificIndex:
     """
-    The rules whose signatures (see ``signature()``) have the same head and
-    number of arguments, indexed by the discriminators of their arguments, to
-    find the ones that are ``compatible()`` with a signature without looking at
-    all of them.
+    Rules whose patterns have the same ``overlap_key()``, that is, the same
+    head and number of arguments, indexed by the structure of their patterns.
+    It finds the rules that a new pattern may be more specific than, without
+    looking at all of them.
 
-    For each argument it keeps the rules that only match that literal, those
-    that only match expressions with a head, the literals by the head they
-    have, and the rules for which nothing is known about that argument.
+    It is a tree. Each pattern is written as the list of the tokens of its
+    parts, in prefix order (see ``_index_token()``), and is the path of the
+    tree with those tokens. ``f[x_, g[1]]`` is ``_ANY, ("expr", "g", 1, True),
+    ("lit", <key of 1>)``.
+
+    The structure is what matters in packages like Rubi, with thousands of
+    rules such as ``Int[(a_ + b_.*x_)^m_, x_Symbol]``: the heads of the
+    arguments are nearly always the same.
     """
 
-    __slots__ = ("rules", "arguments")
+    __slots__ = ("root", "nodes")
 
-    def __init__(self, arity: int) -> None:
-        self.rules: list = []
-        # For each argument: (literals by key, heads by name, literals by
-        # head name, unknown).
-        self.arguments: list[tuple[dict, dict, dict, list]] = [
-            ({}, {}, {}, []) for _ in range(arity)
-        ]
+    def __init__(self) -> None:
+        self.root = _IndexNode()
+        # The node where each rule is, by the id of the rule.
+        self.nodes: dict[int, _IndexNode] = {}
 
-    @staticmethod
-    def _discard(bucket: list | None, rule) -> None:
-        if bucket is None:
-            return
-        for position, existing in enumerate(bucket):
-            if existing is rule:
-                del bucket[position]
-                return
+    def add(self, rule) -> None:
+        core, _ = strip_conditions(rule.pattern)
+        node = self.root
+        pending = list(reversed(core.elements))
+        while pending:
+            token, parts = _index_token(pending.pop())
+            pending.extend(reversed(parts))
+            child = node.children.get(token)
+            if child is None:
+                child = node.children[token] = _IndexNode()
+            node = child
+        node.rules.append(rule)
+        self.nodes[id(rule)] = node
 
-    def add(self, rule, kinds: tuple) -> None:
-        self.rules.append(rule)
-        for (literals, heads, literals_by_head, unknown), kind in zip(
-            self.arguments, kinds
-        ):
-            if kind is None or (kind[0] == "lit" and kind[2] is None):
-                unknown.append(rule)
-            elif kind[0] == "lit":
-                literals.setdefault(kind[1], []).append(rule)
-                literals_by_head.setdefault(kind[2], []).append(rule)
-            else:
-                heads.setdefault(kind[2], []).append(rule)
+    def remove(self, rule) -> None:
+        node = self.nodes.pop(id(rule), None)
+        if node is not None:
+            node.rules = [existing for existing in node.rules if existing is not rule]
 
-    def remove(self, rule, kinds: tuple) -> None:
-        self._discard(self.rules, rule)
-        for (literals, heads, literals_by_head, unknown), kind in zip(
-            self.arguments, kinds
-        ):
-            if kind is None or (kind[0] == "lit" and kind[2] is None):
-                self._discard(unknown, rule)
-            elif kind[0] == "lit":
-                self._discard(literals.get(kind[1]), rule)
-                self._discard(literals_by_head.get(kind[2]), rule)
-            else:
-                self._discard(heads.get(kind[2]), rule)
-
-    def candidates(self, kinds: tuple) -> list:
+    def candidates(self, pattern) -> list:
         """
-        The rules that may be compatible with a signature that has the
-        discriminators `kinds`: all of the compatible ones and maybe more.
-        It is made with the argument that leaves the fewest. Do not change it.
+        The rules that `pattern` may be more specific than: all the ones that
+        it is more specific than and that are ``compatible()`` with it, and
+        maybe others.
         """
-        best, best_size = None, len(self.rules)
-        for argument, kind in enumerate(kinds):
-            if kind is None or kind[2] is None:
+        found: list = []
+        core, _ = strip_conditions(pattern)
+        # What is left of `pattern` is a linked list, shared by the branches.
+        pending: tuple | None = None
+        for element in reversed(core.elements):
+            kind = element_discriminator(element)
+            if kind is not None and kind[0] == "lit":
+                pending = (_AnyPart(kind[2], strip_conditions(element)[0]), pending)
+            else:
+                pending = (element, pending)
+
+        stack = [(self.root, pending)]
+        while stack:
+            node, pending = stack.pop()
+            if pending is None:
+                found.extend(node.rules)
                 continue
-            literals, heads, literals_by_head, unknown = self.arguments[argument]
-            if kind[0] == "lit":
-                parts = (literals.get(kind[1]), heads.get(kind[2]), unknown)
-            else:
-                parts = (heads.get(kind[2]), literals_by_head.get(kind[2]), unknown)
-            size = sum(len(part) for part in parts if part)
-            if size < best_size:
-                best, best_size = parts, size
-        if best is None:
-            return self.rules
-        return [rule for part in best if part for rule in part]
+            part, rest = pending
+            children = node.children
+
+            if not isinstance(part, _AnyPart):
+                core, _ = strip_conditions(part)
+                if part.get_match_count() != (1, 1):
+                    # Only the same pattern is comparable.
+                    child = children.get(("same", _structure_key(core)))
+                    if child is not None:
+                        stack.append((child, rest))
+                    continue
+                if not _is_literal(core):
+                    child = children.get(_ANY)
+                    if child is not None:
+                        stack.append((child, rest))
+                    head = _indexed_head(core)
+                    if head is None:
+                        continue
+                    after = rest
+                    for element in reversed(core.elements):
+                        after = (element, after)
+                    for ordered in (True, False):
+                        child = children.get(
+                            ("expr", head, len(core.elements), ordered)
+                        )
+                        if child is not None:
+                            stack.append((child, after))
+                    continue
+                part = _AnyPart(None, core)
+
+            # A literal is more specific than any pattern that is not literal.
+            for token, child in children.items():
+                after = rest
+                if token[0] == "expr":
+                    _, head, size, ordered = token
+                    if ordered and part.head is not None and part.head != head:
+                        continue  # They are not compatible().
+                    for _ in range(size):
+                        after = (_ANY_PART, after)
+                elif token[0] == "lit" and part.literal is not None:
+                    if token[1] != _structure_key(part.literal):
+                        continue
+                stack.append((child, after))
+        return found
+
+
+class _AnyPart:
+    """
+    In the search of ``LessSpecificIndex``, a part of the pattern that is more
+    specific than any part of a pattern of the index: a literal, or what is
+    compared with the arguments of ``g[x_]`` when ``g[x_]`` is compared with a
+    literal. `head` is the name of the head of the literal, if it is known that
+    a pattern for another head is not compatible.
+    """
+
+    __slots__ = ("head", "literal")
+
+    def __init__(self, head: str | None, literal) -> None:
+        self.head = head
+        self.literal = literal
+
+
+class _IndexNode:
+    """A node of the tree of ``LessSpecificIndex``."""
+
+    __slots__ = ("children", "rules")
+
+    def __init__(self) -> None:
+        self.children: dict[tuple, _IndexNode] = {}
+        self.rules: list = []
+
+
+# The token of the parts that anything may be more specific than.
+_ANY: Final[tuple] = ("any",)
+_ANY_PART: Final[_AnyPart] = _AnyPart(None, None)
+
+
+def _index_token(element) -> tuple[tuple, Sequence]:
+    """
+    The token of a part of a pattern in ``LessSpecificIndex``, and the parts of
+    it that have tokens of their own. What can be more specific than (or equal
+    to) the part, according to ``_compare_element_pair()``, is:
+
+    * ``("same", key)``: a sequence, ``Optional``, ...: only the same pattern.
+    * ``("lit", key)``: a literal: only the same literal.
+    * ``("expr", head, size, ordered)``: ``g[...]``, without a sequence at the
+      end: a literal, or an expression pattern with the same head and
+      size, if its elements are. `ordered` tells that it is not compatible with
+      an expression with another head (see ``element_discriminator()``).
+    * ``_ANY``, for the rest: there is no simple rule, or it accepts nearly
+      anything, as ``_``.
+    """
+    core, _ = strip_conditions(element)
+    if element.get_match_count() != (1, 1):
+        return ("same", _structure_key(core)), ()
+    if _is_literal(core):
+        return ("lit", _structure_key(core)), ()
+    head = _indexed_head(core)
+    if head is None:
+        return _ANY, ()
+    ordered = element_discriminator(element) is not None
+    return ("expr", head, len(core.elements), ordered), core.elements
+
+
+def _indexed_head(core) -> str | None:
+    """
+    The name of the head of `core`, if it is an expression pattern that is
+    compared with others element by element (see ``_compare_elements()``).
+    """
+    if (
+        _plain_expression(core)
+        and isinstance(core.head, AtomPattern)
+        and isinstance(core.head.atom, Symbol)
+        and _trailing_sequence(core) is None
+    ):
+        return core.head.atom.name
+    return None
+
+
+def _structure_key(core) -> tuple:
+    """A key that is the same for patterns whose expressions are SameQ."""
+    from mathics.core.definitions import literal_key
+
+    return literal_key(core.expr)
 
 
 def is_literal_pattern(pattern) -> bool:

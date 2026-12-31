@@ -3,7 +3,6 @@
 Scoping Constructs
 """
 
-from typing import Final
 
 from mathics_scanner.tokeniser import is_symbol_name
 
@@ -11,81 +10,17 @@ from mathics.core.assignment import get_symbol_list
 from mathics.core.atoms import Integer, String
 from mathics.core.attributes import A_HOLD_ALL, A_PROTECTED, attribute_string_to_number
 from mathics.core.builtin import Builtin, Predefined
-from mathics.core.element import fully_qualified_symbol_name
 from mathics.core.evaluation import Evaluation
-from mathics.core.interrupt import EvaluationInterrupt
 from mathics.core.list import ListExpression
 from mathics.core.symbols import Symbol
-from mathics.core.systemsymbols import SymbolList, SymbolSet
+from mathics.core.systemsymbols import SymbolList
 from mathics.eval.scoping import (
+    dynamic_scoping,
     eval_contexts,
     eval_contexts_with_string,
-    release_module_variables,
+    eval_Module,
+    get_scoping_vars,
 )
-
-# See Module.eval.
-RELEASE_BUDGET: Final[int] = 1000
-
-
-def get_scoping_vars(var_list, msg_symbol="", evaluation=None):
-    def message(tag, *args):
-        if msg_symbol and evaluation:
-            evaluation.message(msg_symbol, tag, *args)
-
-    if not var_list.has_form(SymbolList, None):
-        message("lvlist", var_list)
-        return
-    vars = var_list.elements
-    scoping_vars = set()
-    for var in vars:
-        var_name = None
-        new_def = None
-        if var.has_form(SymbolSet, 2):
-            var_name = var.elements[0].get_name()
-            new_def = var.elements[1]
-            if evaluation:
-                new_def = new_def.evaluate(evaluation)
-        elif isinstance(var, Symbol):
-            var_name = var.get_name()
-            new_def = None
-        if not var_name:
-            message("lvsym", var)
-            continue
-        if var_name in scoping_vars:
-            message("dup", Symbol(var_name))
-        else:
-            scoping_vars.add(var_name)
-            yield var_name, new_def
-
-
-def dynamic_scoping(func, vars, evaluation: Evaluation):
-    """
-    Changes temporarily the value of a set of symbols listed in vars,
-    and evaluates func(evaluation)
-    """
-    # Evaluate the new values before any variable is changed: a value
-    # must not see the other variables, nor its own one, already reset.
-    # Resetting $RecursionLimit, for instance, would evaluate the value
-    # under the default limit.
-    new_values = {
-        var_name: None if new_def is None else new_def.evaluate(evaluation)
-        for var_name, new_def in vars.items()
-    }
-    original_definitions = {}
-    for var_name, new_def in new_values.items():
-        assert fully_qualified_symbol_name(var_name)
-        original_definitions[var_name] = evaluation.definitions.get_user_definition(
-            var_name
-        )
-        evaluation.definitions.reset_user_definition(var_name)
-        if new_def is not None:
-            evaluation.definitions.set_ownvalue(var_name, new_def)
-    try:
-        result = func(evaluation)
-    finally:
-        for name, definition in original_definitions.items():
-            evaluation.definitions.add_user_definition(name, definition)
-    return result
 
 
 class Begin(Builtin):
@@ -526,61 +461,7 @@ class Module(Builtin):
     def eval(self, vars, expr, evaluation: Evaluation):
         "Module[vars_, expr_]"
 
-        scoping_vars = get_scoping_vars(vars, "Module", evaluation)
-        definitions = evaluation.definitions
-        replace = {}
-        number = Symbol("$ModuleNumber").evaluate(evaluation).int_value
-        if number is None:
-            number = 1
-        definitions.set_ownvalue("$ModuleNumber", Integer(number + 1))
-        for name, new_def in scoping_vars:
-            new_name = "%s$%d" % (name, number)
-            if new_def is not None:
-                definitions.set_ownvalue(new_name, new_def.copy())
-            replace[name] = Symbol(new_name)
-        new_expr = expr.replace_vars(replace)
-
-        # The local variables that nothing references once the Module is
-        # done (or aborted) are removed, so that their values do not stay
-        # in the session. Deciding means walking what the Module returns
-        # and the definitions it changed: a Module inside another one gives
-        # up when that is more than RELEASE_BUDGET expressions, and leaves
-        # its variables to the enclosing Module, so that a large value
-        # built by nested Modules is walked once and not once per level.
-        nested = definitions.change_tracking_open()
-        deferred = definitions.deferred_module_variables
-        deferred_start = len(deferred)
-        token = definitions.begin_change_tracking()
-        results = []
-        try:
-            result = new_expr.evaluate(evaluation)
-            results.append(result)
-            return result
-        except EvaluationInterrupt as exc:
-            # Return, Throw, ... carry a value out of the Module.
-            results.extend(
-                value
-                for value in (
-                    getattr(exc, "expr", None),
-                    getattr(exc, "value", None),
-                    getattr(exc, "tag", None),
-                )
-                if value is not None
-            )
-            raise
-        finally:
-            changed = definitions.end_change_tracking(token)
-            names = [symbol.name for symbol in replace.values()]
-            names.extend(deferred[deferred_start:])
-            del deferred[deferred_start:]
-            if not release_module_variables(
-                definitions,
-                names,
-                changed,
-                results,
-                RELEASE_BUDGET if nested else None,
-            ):
-                deferred.extend(names)
+        return eval_Module(vars, expr, evaluation)
 
 
 class ModuleNumber_(Predefined):

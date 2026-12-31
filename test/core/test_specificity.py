@@ -81,8 +81,23 @@ def rule(source, rhs="0"):
         ("f[x_]", "_g", INCOMPARABLE),
         ("f[g[x_Integer]]", "f[g[x_]]", MORE_SPECIFIC),
         ("f[g[x_Integer]]", "f[y_]", MORE_SPECIFIC),
+        # Repeated variables.
+        ("f[x_, x_]", "f[x_, y_]", MORE_SPECIFIC),
+        ("f[x_, y_]", "f[x_, x_]", LESS_SPECIFIC),
+        ("f[x_, x_]", "f[y_, y_]", EQUAL),
+        ("f[x_, x_]", "f[x_, y_Integer]", INCOMPARABLE),
+        ("f[x_, x_]", "f[x_, y_] /; y > 0", INCOMPARABLE),
+        ("f[x_, x_] /; x > 0", "f[x_, x_]", MORE_SPECIFIC),
+        ("f[x_Integer, x_Integer]", "f[x_, x_]", MORE_SPECIFIC),
+        ("f[x_Integer, y_Integer]", "f[x_, x_]", INCOMPARABLE),
+        ("f[x_, x_, y_]", "f[x_, y_, y_]", INCOMPARABLE),
+        ("f[x_, x_, x_]", "f[x_, x_, y_]", MORE_SPECIFIC),
+        ("f[x_, x_, x_, x_]", "f[x_, y_, x_, y_]", MORE_SPECIFIC),
+        ("f[x_, g[x_]]", "f[x_, g[y_]]", MORE_SPECIFIC),
+        ("f[x_, x_]", "f[x_, y__]", MORE_SPECIFIC),
+        ("f[x_, x_, y___]", "f[x_, y___]", MORE_SPECIFIC),
+        ("f[1, 1]", "f[x_, x_]", MORE_SPECIFIC),
         # Not decided.
-        ("f[x_, x_]", "f[x_, y_]", INCOMPARABLE),
         ("f[x_, x_.]", "f[x_, y_]", INCOMPARABLE),
         ("f[x_, y_.]", "f[x_, y_.]", EQUAL),
         ("f[x_]", "f[x___]", MORE_SPECIFIC),
@@ -484,44 +499,115 @@ INDEX_POOL = (
 )
 
 
-@pytest.mark.parametrize("seed", range(20))
-def test_signature_index_finds_every_compatible_rule(seed):
-    """`candidates` never leaves out a rule that is compatible."""
-    from mathics.core.pattern.specificity import SignatureIndex
+# Patterns with the heads that are common in the packages with many rules, like
+# Rubi: the arguments differ only in what is deep inside them.
+NESTED_POOL = (
+    [
+        f"f[{u}, {x}]"
+        for u in (
+            "x_",
+            "u_",
+            "1",
+            "a",
+            "g[1]",
+            "g[2]",
+            "x_^2",
+            "x_^m_",
+            "x_^m_.",
+            "x_^m_Integer",
+            "(b_.*x_)^m_",
+            "(b_*x_)^m_",
+            "(a_ + b_.*x_)^m_",
+            "(a_ + b_.*x_)^2",
+            "(a_ + b_.*x_)^m_Integer",
+            "(a_. + b_.*x_)^m_",
+            "(a_ + b_*x_)^m_",
+            "(a_ + b_*x_)^m_?EvenQ",
+            "(a_ + b_*x_)*(c_ + d_*x_)",
+            "(a_ + b_*x_)*(a_ + b_*x_)",
+            "(3 + 2*x_)*(c_ + d_*x_)",
+            "g[x_]*(c_ + d_*x_)",
+            "g[x_, y__]",
+            "g[x_, y___]",
+            "g[y__Integer]",
+            "g[h[x_], y_]",
+            "g[h[1], y_]",
+            "g[h[1], 1.5]",
+            "g[1][x_]",
+            "k_[x_]",
+            "_g",
+            "g[x_] | h[x_]",
+        )
+        for x in ("x_", "x_Symbol", "y_")
+    ]
+    + ["f[a, x]", "f[g[1], 2]", "f[g[h[1], 1.5], 2]", "f[x_, x_] /; x > 0"]
+    + ["f[__]", "f[u_, x_.]"]
+)
 
-    order = list(INDEX_POOL)
-    random.Random(seed).shuffle(order)
-    patterns = [pat(source) for source in order]
-    indexes: dict = {}
-    for new in patterns:
-        sig = signature(new)
-        if sig is None:
-            continue
-        index = indexes.get(sig[:2])
-        if index is None:
-            index = indexes[sig[:2]] = SignatureIndex(sig[1])
-        found = {id(p) for p in index.candidates(sig[2])}
-        for existing in index.rules:
-            if compatible(sig, signature(existing)):
-                assert id(existing) in found, (sig, signature(existing))
-        index.add(new, sig[2])
 
-    # Removing leaves the others where they were.
-    for sig_key, index in indexes.items():
-        for existing in list(index.rules)[::2]:
-            index.remove(existing, signature(existing)[2])
-        for existing in index.rules:
-            kinds = signature(existing)[2]
-            assert any(p is existing for p in index.candidates(kinds))
+@pytest.mark.parametrize("pool", [INDEX_POOL, NESTED_POOL], ids=["index", "nested"])
+def test_index_finds_every_less_specific_rule(pool):
+    """
+    `candidates` never leaves out a rule that the new one is more specific
+    than, if they are compatible.
+    """
+    from mathics.core.pattern.specificity import LessSpecificIndex
+
+    rules = [rule(source) for source in pool]
+    rules = [new for new in rules if signature(new.pattern) is not None]
+    by_key: dict = {}
+    for new in rules:
+        by_key.setdefault(overlap_key(new.pattern), []).append(new)
+
+    def check(index, group):
+        for new in group:
+            found = {id(existing) for existing in index.candidates(new.pattern)}
+            assert found <= {id(existing) for existing in group}
+            for existing in group:
+                if (
+                    compatible(signature(new.pattern), signature(existing.pattern))
+                    and compare_patterns(new.pattern, existing.pattern) is MORE_SPECIFIC
+                ):
+                    assert id(existing) in found, (new.source, existing.source)
+
+    for group in by_key.values():
+        index = LessSpecificIndex()
+        for new in group:
+            index.add(new)
+        check(index, group)
+        # Removing leaves the others where they were.
+        for existing in group[::2]:
+            index.remove(existing)
+        check(index, group[1::2])
 
 
+def test_index_skips_rules_with_another_structure():
+    """
+    The number of comparisons does not grow with the number of rules, if they
+    have a different structure (the time to load Rubi depends on this).
+    """
+    from mathics.core.pattern.specificity import LessSpecificIndex
+
+    index = LessSpecificIndex()
+    for i in range(100):
+        index.add(rule(f"f[(a_ + b_.*x_^{i + 2})^m_, x_Symbol]"))
+        index.add(rule(f"f[x_^m_.*g{i}[a_. + b_.*x_], x_Symbol]"))
+    general = rule("f[(a_ + b_.*x_^n_)^m_, x_Symbol]")
+    index.add(general)
+    new = rule("f[(a_ + b_.*x_^7)^m_, x_Symbol] /; m > 0")
+    found = index.candidates(new.pattern)
+    assert len(found) == 2
+    assert any(existing is general for existing in found)
+
+
+@pytest.mark.parametrize("pool", [INDEX_POOL, NESTED_POOL], ids=["index", "nested"])
 @pytest.mark.parametrize("seed", range(15))
-def test_indexed_insertion_gives_the_same_order_as_the_scan(seed):
+def test_indexed_insertion_gives_the_same_order_as_the_scan(seed, pool):
     """
     With the groups (and their index) or comparing with every rule, the rules
     that are not literal end up in the same order.
     """
-    order = list(INDEX_POOL)
+    order = list(pool)
     random.Random(seed).shuffle(order)
     fast, groups = build(order, groups=True)
     assert groups.usable

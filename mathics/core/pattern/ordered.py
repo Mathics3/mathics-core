@@ -340,12 +340,12 @@ class OrderedExpressionPattern(ExpressionPattern):
             plan.append((name, element.target_head, None))
         return (self.head.atom, tuple(plan))
 
-    def simple_match(self, expression: BaseElement):
+    def simple_match(self, expression: BaseElement, first_only: bool = False):
         plan = self._simple_plan
         if plan is None:
             plan = self._simple_plan = self._compute_simple_plan()
         if plan is False:
-            return NOT_SIMPLE
+            return self.simple_sequence_match(expression, first_only)
         if not isinstance(expression, Expression):
             from mathics.core.atoms.associations import Association
 

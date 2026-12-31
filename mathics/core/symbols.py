@@ -446,7 +446,7 @@ class Symbol(Atom, NumericOperators, EvalMixin):
         """
         rules = evaluation.definitions.get_ownvalues(self.name)
         for rule in rules:
-            result = rule.apply(self, evaluation, fully=True)
+            result = rule.apply(self, evaluation, fully=True, evaluate_body=True)
             if result is not None and not result.sameQ(self):
                 if result.is_literal:
                     return result

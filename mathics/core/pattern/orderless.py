@@ -335,6 +335,9 @@ class OrderlessExpressionPattern(ExpressionPattern):
 
     get_pre_choices = staticmethod(get_pre_choices_orderless)
 
+    def simple_match(self, expression: BaseElement, first_only: bool = False):
+        return self.simple_sequence_match(expression, first_only)
+
     def __init__(
         self,
         expression: Expression,
