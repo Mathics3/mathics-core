@@ -28,6 +28,7 @@ Improve Monomial ordering.
 5.  `DateString` with `"HourShort"`, `"Hour24Short"`, `"MinuteShort"` or `"SecondShort"` gives `0` when the value is zero, not an empty string
 6.  Units of two words can be multiplied and divided: `Quantity[5, "nautical mile / hour"]` was reported as an unknown unit.
 7.  `StringTake["string", {spec1, spec2, ...}]` gives the list of substrings instead of failing with a Python `AttributeError`.
+8.  [\#72](https://github.com/Mathics3/mathics-core/issues/72) `NIntegrate` gives a number when it samples a removable singularity: `NIntegrate[Sin[x]/x, {x, -1, 1}]` was returned unevaluated or gave `Overflow[]`.
 
 ## 10.0.1
 

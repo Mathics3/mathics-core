@@ -2,6 +2,8 @@
 """
 Implementation of builtin function integrators.
 """
+import cmath
+
 import numpy as np
 
 from mathics.core.atoms import Integer, Integer0, Number
@@ -52,6 +54,43 @@ def decompose_domain(interval, evaluation):
 
     evaluation.message("ilim", interval)
     return None
+
+
+def fill_removable_singularities(func):
+    """
+    Wrap the integrand `func` so that it gives a number at a removable
+    singularity, like Sin[x]/x at x=0.
+
+    The value is interpolated from two points close to the singularity, one on
+    each side and at different distances. They have to give about the same value.
+    They do not for 1/x or 1/x^2, and then the result of `func` is kept.
+    """
+
+    def is_finite(value) -> bool:
+        try:
+            return cmath.isfinite(value)
+        except (TypeError, OverflowError):
+            # `func` gave an expression, a list, or the name of a symbol like
+            # Indeterminate.
+            return False
+
+    def wrapped(*x):
+        value = func(*x)
+        if is_finite(value):
+            return value
+
+        left = func(*(u - 1e-6 for u in x))
+        right = func(*(u + 2e-6 for u in x))
+        if is_finite(left) and is_finite(right) and type(left) is type(right):
+            # The difference is compared with the size of the integrand, also
+            # farther away. A fixed tolerance would accept 10^-10/x.
+            around = (left, func(*(u - 0.01 for u in x)), func(*(u + 0.01 for u in x)))
+            size = max(abs(v) for v in around if is_finite(v))
+            if abs(left - right) <= 1e-3 * size:
+                return (2 * left + right) / 3
+        return value
+
+    return wrapped
 
 
 def _internal_adaptative_simpsons_rule(f, a, b, **opts):

@@ -18,6 +18,12 @@ if check_requires_list(["scipy", "scipy.integrate"]):
     generic_tests_for_nintegrate = [
         (r"NIntegrate[x^2, {x,0,1}, {method} ]", r"1/3.", ""),
         (r"NIntegrate[x^2 y^2, {y,0,1}, {x,0,1}, {method} ]", r"1/9.", ""),
+        # The first sampling point is the singularity at x=0.
+        (
+            r"Abs[NIntegrate[Sin[x]/x, {x,-1,1}, {method}] - 1.892166140734] < 1*^-9",
+            "True",
+            "removable singularity, #72",
+        ),
         # FIXME: improve singularity handling in NIntegrate
         # (
         #    r"NIntegrate[x^2 y^(-1.+1/3.), {x,1.*^-9,1},{y, 1.*^-9,1}, {method}]",
@@ -40,6 +46,19 @@ if check_requires_list(["scipy", "scipy.integrate"]):
                 "1.",
                 "Check that the library is already loaded.",
                 [],
+            ),
+            # These diverge: a number without a message would be wrong.
+            (
+                "Check[NIntegrate[10^-10/x, {x,-1,1}], $Failed]",
+                "$Failed",
+                "10^-10/x has no limit at x=0.",
+                None,
+            ),
+            (
+                "Check[NIntegrate[1/x^2, {x,-1,1}], $Failed]",
+                "$Failed",
+                "1/x^2 has no finite limit at x=0.",
+                None,
             ),
             (
                 r'NIntegrate[1., {x,0,1}, Method->"NotAMethod"]',
