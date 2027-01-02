@@ -33,6 +33,41 @@ def test_solve():
             "Issue #1168",
         ),
         (
+            "Solve[x == x, x, Reals]",
+            "{{}}",
+            "Issue #528",
+        ),
+        (
+            "Solve[x == x, x, Integers]",
+            "{{}}",
+            "Issue #528",
+        ),
+        (
+            "Solve[False, x, Reals]",
+            "{}",
+            "Issue #528",
+        ),
+        (
+            "Solve[x == 1 && y == 1.5, {x, y}, Reals]",
+            "{{x -> 1., y -> 1.5}}",
+            "Issue #528",
+        ),
+        (
+            "Solve[x == 1 && y == I, {x, y}, Reals]",
+            "{}",
+            "Issue #528",
+        ),
+        (
+            "Solve[x == 1 && y == 2, {x, y}, Integers]",
+            "{{x -> 1, y -> 2}}",
+            "Issue #528",
+        ),
+        (
+            "Solve[x == 1 && y == 1.5, {x, y}, Integers]",
+            "{}",
+            "Issue #528",
+        ),
+        (
             "v1 := Exp[x] - 3x; v2 = {x, 1.5}; FindRoot[v1, v2]",
             "{x->1.51213}",
             "Issue #1235",
