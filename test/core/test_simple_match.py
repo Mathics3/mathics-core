@@ -102,6 +102,36 @@ import pytest
             "{3, 7}",
             "Cases with a simple pattern",
         ),
+        (
+            "ClearAll[sm]; sm[x___] := {x}; {sm[], sm[1], sm[1, 2]}",
+            "{{}, {1}, {1, 2}}",
+            "sequence blank null with a user head",
+        ),
+        (
+            "ClearAll[sm]; sm[x__] := {x}; {sm[], sm[1], sm[1, 2]}",
+            "{sm[], {1}, {1, 2}}",
+            "sequence blank with a user head",
+        ),
+        (
+            "ClearAll[sm]; SetAttributes[sm, Orderless]; sm[x___] := {x}; {sm[b, a], sm[c, b, a]}",
+            "{{a, b}, {a, b, c}}",
+            "Orderless head",
+        ),
+        (
+            "ClearAll[sm]; SetAttributes[sm, Flat]; sm[x___] := {x}; {sm[a, sm[b, c]], sm[]}",
+            "{{a, {b, c}}, {}}",
+            "Flat head",
+        ),
+        (
+            "ClearAll[sm]; sm[x___Integer] := {x}; {sm[1, 2], sm[1, a]}",
+            "{{1, 2}, sm[1, a]}",
+            "sequence with a head is left to the general algorithm",
+        ),
+        (
+            "ClearAll[sm]; sm[x___] := Length[{x}]; Table[sm @@ Range[i], {i, 0, 3}]",
+            "{0, 1, 2, 3}",
+            "number of arguments",
+        ),
     ],
 )
 def test_simple_match(str_expr, str_expected, msg):
@@ -123,6 +153,11 @@ def test_simple_match(str_expr, str_expected, msg):
             "{(a + b x)^(-1/2), (a + b x)^2, (2 + x)^(1/3), (2 x + 2)^3}",
             "{1/Sqrt[a + b x], (a + b x)^2, (2 + x)^(1/3), (2 + 2 x)^3}",
             "Power of a sum",
+        ),
+        (
+            "{x^m, x^n, (a + b x)^m, (a + b x)^(-1), (a + b x)^(-2), (a b)^(-1), (a b)^m}",
+            "{x^m, x^n, (a + b x)^m, 1/(a + b x), 1/(a + b x)^2, 1/(a b), (a b)^m}",
+            "Power with a symbolic exponent or an integer exponent of a sum",
         ),
         (
             "{(x^2)^(1/2), (a b)^2, (-8)^(1/3), 2^(1/2) Sqrt[2]}",
