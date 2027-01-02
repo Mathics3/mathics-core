@@ -98,6 +98,9 @@ import pytest
             None,
         ),
         ("Join[x, y + z, y z]", None, "Join[x, y + z, y z]", None),
+        # PadLeft and PadRight
+        ("PadLeft[{1, 2, 3}, 5, x, 3]", None, "{2, 3, x, x, x}", None),
+        ("PadRight[{1, 2, 3}, 5, x, 3]", None, "{x, x, x, 1, 2}", None),
         # Partition
         ("Partition[{a, b, c, d, e}, 2]", None, "{{a, b}, {c, d}}", None),
         # Riffle

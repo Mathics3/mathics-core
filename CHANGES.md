@@ -28,6 +28,7 @@ Improve Monomial ordering.
 5.  `DateString` with `"HourShort"`, `"Hour24Short"`, `"MinuteShort"` or `"SecondShort"` gives `0` when the value is zero, not an empty string
 6.  Units of two words can be multiplied and divided: `Quantity[5, "nautical mile / hour"]` was reported as an unknown unit.
 7.  `StringTake["string", {spec1, spec2, ...}]` gives the list of substrings instead of failing with a Python `AttributeError`.
+8.  `PadLeft` and `PadRight` give a list of the requested length when the margin takes up more than the padding: `PadRight[{1, 2, 3}, 5, x, 3]` gives `{x, x, x, 1, 2}`, not `{x, x, x}`.
 
 ## 10.0.1
 
