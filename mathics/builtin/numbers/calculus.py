@@ -92,6 +92,7 @@ from mathics.eval.numbers.calculus.integrators import (
     _internal_adaptative_simpsons_rule,
     decompose_domain,
     eval_D_to_Integral,
+    fill_removable_singularities,
 )
 from mathics.eval.numbers.calculus.projective_integrator import (
     eval_projective_integrate,
@@ -1501,6 +1502,7 @@ class NIntegrate(Builtin):
         if integrand is None:
             evaluation.message("inumer", func, domain)
             return
+        integrand = fill_removable_singularities(integrand)
         results = []
         for subdomain in product(*[axis[1] for axis in domain]):
             # On each subdomain, check if the region is bounded.
