@@ -36,6 +36,7 @@ from mathics.core.systemsymbols import (
     SymbolWith,
 )
 from mathics.core.util import canonic_filename
+from mathics.core.value_role import ValueRole
 from mathics.settings import ROOT_DIR
 
 # Collections of format symbols. Here we load some basic cases.
@@ -1091,15 +1092,14 @@ def _valuesname(name: str) -> str:
     return name[7:].lower()
 
 
-# FIXME: Return an enumeration, not an Optional[str].
 def determine_value_role(
     pattern: BaseElement | BasePattern, target_symbol: Symbol
-) -> str | None:
+) -> ValueRole:
     """Determine the kind of Value (DownValue, OwnValue, UpValue, etc.) is being
     referred to for `target_symbol`.
 
-    The return value is either "downvalues", "nvalues", "ownvalues",
-    "subvalues", "upvalues", or None
+    The return value is a ``ValueRole``, which is ``ValueRole.NONE`` when
+    `target_symbol` has no role in `pattern`.
 
     The following table indicates how we decide the Value "role" from
     its context inside an expression.
@@ -1125,17 +1125,14 @@ def determine_value_role(
         return pattern.determine_value_role(target_symbol)
     # pattern is a BaseElement
     if pattern is target_symbol:
-        return "ownvalues"
+        return ValueRole.OWN
     if isinstance(pattern, Atom):
-        return None
+        return ValueRole.NONE
     if pattern.has_form(SymbolN, 2):
         position = determine_value_role(pattern.get_elements()[0], target_symbol)
-        if position in (
-            None,
-            "upvalues",
-        ):
-            return None
-        return "nvalues"
+        if position in (ValueRole.NONE, ValueRole.UP):
+            return ValueRole.NONE
+        return ValueRole.N
     if pattern.has_form(SymbolHoldPattern, 1):
         return determine_value_role(pattern.get_elements()[0], target_symbol)
     if pattern.has_form(SymbolPattern, 2):
@@ -1146,44 +1143,44 @@ def determine_value_role(
         pattern.has_form(BLANK_PATTERN_HEADS, 1)
         and target_symbol is pattern.get_elements()[0]
     ):
-        return "downvalues"
+        return ValueRole.DOWN
     if pattern.has_form(SymbolVerbatim, 1):
         content = pattern.get_elements()[0]
         if target_symbol is content:
-            return "ownvalues"
+            return ValueRole.OWN
         if isinstance(content, Atom):
-            return None
+            return ValueRole.NONE
         if content.has_form(target_symbol, None):
-            return "downvalues"
+            return ValueRole.DOWN
         if (
             content.has_form(SymbolN, 2)
             and content.get_elements()[0].get_symbol_definition_name()
             == target_symbol.get_name()
         ):
-            return "nvalues"
+            return ValueRole.N
         if content.get_symbol_definition_name() == target_symbol.get_name():
-            return "subvalues"
+            return ValueRole.SUB
         for element in content.get_elements():
             if element is target_symbol or element.has_form(target_symbol, None):
-                return "upvalues"
-        return None
+                return ValueRole.UP
+        return ValueRole.NONE
 
     head = pattern.get_head()
 
     if head is target_symbol:
-        return "downvalues"
+        return ValueRole.DOWN
 
     head_pos = determine_value_role(head, target_symbol)
-    if head_pos == "ownvalues":
-        return "downvalues"
-    if head_pos in ("downvalues", "subvalues"):
-        return "subvalues"
+    if head_pos == ValueRole.OWN:
+        return ValueRole.DOWN
+    if head_pos in (ValueRole.DOWN, ValueRole.SUB):
+        return ValueRole.SUB
 
     for element in pattern.get_elements():
         elem_position = determine_value_role(element, target_symbol)
-        if elem_position in ("ownvalues", "downvalues", "subvalues"):
-            return "upvalues"
-    return None
+        if elem_position in (ValueRole.OWN, ValueRole.DOWN, ValueRole.SUB):
+            return ValueRole.UP
+    return ValueRole.NONE
 
 
 def rhs_conditions(replace: BaseElement) -> Iterator[BaseElement]:

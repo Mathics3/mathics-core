@@ -4,6 +4,7 @@ Restrictions on Patterns
 
 
 """
+
 from typing import Optional as OptionalType, Tuple
 
 from mathics.core.atoms import Integer, Number, Rational, Real, String
@@ -19,6 +20,7 @@ from mathics.core.number import is_numeric
 from mathics.core.pattern import BasePattern
 from mathics.core.symbols import Atom, Symbol, SymbolPower, SymbolTrue
 from mathics.core.systemsymbols import SymbolCondition
+from mathics.core.value_role import ValueRole
 
 # This tells documentation how to sort this module
 sort_order = "mathics.builtin.rules-and-patterns.restrictions"
@@ -75,7 +77,7 @@ class Condition(InfixOperator, PatternObject):
         # else:
         self.pattern = BasePattern.create(expr.elements[0], evaluation=evaluation)
 
-    def determine_value_role(self, target_symbol: Symbol) -> OptionalType[str]:
+    def determine_value_role(self, target_symbol: Symbol) -> ValueRole:
         return self.pattern.determine_value_role(target_symbol)
 
     def may_match(self, expression) -> bool:

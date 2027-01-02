@@ -29,6 +29,7 @@ from mathics.core.systemsymbols import (
     SymbolRuleDelayed,
     SymbolVerbatim,
 )
+from mathics.core.value_role import ValueRole
 
 # This tells documentation how to sort this module
 sort_order = "mathics.builtin.rules-and-patterns.composite"
@@ -210,7 +211,7 @@ class HoldPattern(PatternObject):
         super().init(expr, evaluation=evaluation)
         self.pattern = BasePattern.create(expr.elements[0], evaluation=evaluation)
 
-    def determine_value_role(self, target_symbol: Symbol) -> OptionalType[str]:
+    def determine_value_role(self, target_symbol: Symbol) -> ValueRole:
         return self.pattern.determine_value_role(target_symbol)
 
     def match(self, expression: Expression, pattern_context: dict):
@@ -480,7 +481,7 @@ class Pattern(PatternObject):
     def __repr__(self):
         return "<Pattern: %s>" % repr(self.pattern)
 
-    def determine_value_role(self, target_symbol: Symbol) -> OptionalType[str]:
+    def determine_value_role(self, target_symbol: Symbol) -> ValueRole:
         return self.pattern.determine_value_role(target_symbol)
 
     def get_match_count(
@@ -733,33 +734,33 @@ class Verbatim(PatternObject):
         elements = expr.elements
         self.content = elements[0] if len(elements) == 1 else None
 
-    def determine_value_role(self, target_symbol: Symbol) -> OptionalType[str]:
+    def determine_value_role(self, target_symbol: Symbol) -> ValueRole:
         """Return what kind of Value (DownValue, OwnValue, UpValue, etc.)
         is referred to in this Verbatim pattern object.
-        If we can't figure out what role is intended, we return None.
+        If we can't figure out what role is intended, we return ``ValueRole.NONE``.
         """
         content = self.content
         if content is None:
-            return None
+            return ValueRole.NONE
 
         if content is target_symbol:
-            return "ownvalues"
+            return ValueRole.OWN
         if isinstance(content, Atom):
-            return None
+            return ValueRole.NONE
         if content.has_form(target_symbol, None):
-            return "downvalues"
+            return ValueRole.DOWN
         if (
             content.has_form(SymbolN, 2)
             and content.elements[0].get_symbol_definition_name()
             == target_symbol.get_name()
         ):
-            return "nvalues"
+            return ValueRole.N
         if content.get_symbol_definition_name() == target_symbol.get_name():
-            return "subvalues"
+            return ValueRole.SUB
         for element in content.elements:
             if element is target_symbol or element.has_form(target_symbol, None):
-                return "upvalues"
-        return None
+                return ValueRole.UP
+        return ValueRole.NONE
 
     def match(self, expression: Expression, pattern_context: dict):
         """Match with Verbatim Pattern"""
