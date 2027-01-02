@@ -13,6 +13,7 @@ from mathics.core.expression import Expression
 from mathics.core.parser import parse_builtin_rule
 from mathics.core.pattern import BasePattern
 from mathics.core.symbols import Symbol
+from mathics.core.value_role import ValueRole
 
 
 def load_pattern_objects():
@@ -52,12 +53,12 @@ load_pattern_objects()
     ("pattern_str", "tag", "position"),
     [
         # None
-        ("A", "B", None),
-        ("A_", "B", None),
-        ("A[c_]", "B", None),
-        ("A[3]", "B", None),
-        ("A[B][3]", "B", None),
-        ("A[s[x_]][y]", "s", None),
+        ("A", "B", ValueRole.NONE),
+        ("A_", "B", ValueRole.NONE),
+        ("A[c_]", "B", ValueRole.NONE),
+        ("A[3]", "B", ValueRole.NONE),
+        ("A[B][3]", "B", ValueRole.NONE),
+        ("A[s[x_]][y]", "s", ValueRole.NONE),
         # Ownvalues
         ("A", "A", "ownvalues"),
         ("A/;A>0", "A", "ownvalues"),
@@ -89,7 +90,7 @@ load_pattern_objects()
         ("A[x_][s[y]]", "s", "upvalues"),
         ("N[_A,_]", "A", "nvalues"),
         ("N[A[_],_]", "A", "nvalues"),
-        ("N[F[_A],_]", "A", None),
+        ("N[F[_A],_]", "A", ValueRole.NONE),
         ("DisplayForm[boxexpr_InterpretationBox]", "InterpretationBox", "upvalues"),
         (
             "ToExpression[boxexpr_InterpretationBox, form___]",
@@ -100,7 +101,7 @@ load_pattern_objects()
         ("N[A[s_]]", "A", "upvalues"),
         # Verbatim
         ("Verbatim[F][Verbatim[G][x_]]", "F", "downvalues"),
-        ("Verbatim[F,3][Verbatim[G][x_]]", "F", None),
+        ("Verbatim[F,3][Verbatim[G][x_]]", "F", ValueRole.NONE),
         ("expr:Verbatim[F][Verbatim[G][x_]]", "F", "downvalues"),
         ("Verbatim[F][Verbatim[G][x_]]", "G", "upvalues"),
         ("Verbatim[F][expr:Verbatim[G][x_]]", "G", "upvalues"),
@@ -119,7 +120,7 @@ load_pattern_objects()
         ("HoldPattern[N[Verbatim[G][x_]]]", "N", "downvalues"),
         ("HoldPattern[N][Verbatim[G][x_],_]", "N", "downvalues"),
         ("Verbatim[N][HoldPattern[G][x_],_]", "G", "upvalues"),
-        ("HoldPattern[Condition[Verbatim[G][x_],_]]", "Condition", None),
+        ("HoldPattern[Condition[Verbatim[G][x_],_]]", "Condition", ValueRole.NONE),
         ("HoldPattern[Condition[Verbatim[G][x_],_]]", "G", "downvalues"),
     ],
 )
@@ -127,8 +128,10 @@ def test_determine_value_role(pattern_str, tag, position):
     target = parse_builtin_rule(tag)
     pattern_expr = parse_builtin_rule(pattern_str)
     pattern_pat = BasePattern.create(pattern_expr)
-    assert determine_value_role(pattern_pat, target) == position
-    assert determine_value_role(pattern_expr, target) == position
+    for pattern in (pattern_pat, pattern_expr):
+        role = determine_value_role(pattern, target)
+        assert isinstance(role, ValueRole)
+        assert role == position
 
 
 @pytest.mark.parametrize(

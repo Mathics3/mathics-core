@@ -21,6 +21,7 @@ from mathics.core.keycomparable import (
 )
 from mathics.core.symbols import BaseElement, Symbol
 from mathics.core.systemsymbols import SymbolSequence
+from mathics.core.value_role import ValueRole
 
 # This tells documentation how to sort this module
 sort_order = "mathics.builtin.rules-and-patterns.basic"
@@ -45,10 +46,10 @@ class _Blank(PatternObject, ABC):
             cls._instance = super().__new__(cls, *args, **kwargs)
         return cls._instance
 
-    def determine_value_role(self, target_symbol: Symbol) -> OptionalType[str]:
+    def determine_value_role(self, target_symbol: Symbol) -> ValueRole:
         if self.target_head is target_symbol:
-            return "downvalues"
-        return None
+            return ValueRole.DOWN
+        return ValueRole.NONE
 
     def init(
         self, expr: Expression, evaluation: OptionalType[Evaluation] = None

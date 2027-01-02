@@ -5,7 +5,6 @@
 Base classes for Pattern-like objects
 """
 
-
 from abc import ABC
 from functools import cached_property
 from itertools import chain
@@ -34,6 +33,7 @@ from mathics.core.keycomparable import (
 )
 from mathics.core.symbols import Atom, Symbol
 from mathics.core.systemsymbols import SYSTEM_SYMBOLS_PATTERNS, SymbolN, SymbolSequence
+from mathics.core.value_role import ValueRole
 
 if TYPE_CHECKING:
     from mathics.core.builtin import PatternObject
@@ -250,10 +250,10 @@ class BasePattern(ABC):
         """The sequence of elements in the expression"""
         return self.expr.get_sequence()
 
-    def determine_value_role(self, target_symbol: Symbol) -> Optional[str]:
+    def determine_value_role(self, target_symbol: Symbol) -> ValueRole:
         """
         Return the position relative to the Symbol `target`.
-        When the position cannot be decided, returns `None`.
+        When the position cannot be decided, returns `ValueRole.NONE`.
 
         If a pattern matches with a Symbol, the position is
         "own" if the symbol coincides with target.
@@ -268,7 +268,7 @@ class BasePattern(ABC):
         Special cases like `Condition[...]`, `Verbatim[...]`
         or `HoldPattern[]` are handled by the subclasses.
         """
-        return None
+        return ValueRole.NONE
 
     def has_form(
         self,
@@ -415,15 +415,15 @@ class AtomPattern(BasePattern):
     def __repr__(self):
         return f"<AtomPattern: {self.atom}>"
 
-    def determine_value_role(self, target_symbol: Symbol) -> Optional[str]:
+    def determine_value_role(self, target_symbol: Symbol) -> ValueRole:
         """Determine the kind of Value (DownValue, OwnValue, UpValue, etc.) that
         `target_symbol` should have.
 
-        For AtomPatterns, the role is "ownvalues"
+        For AtomPatterns, the role is ValueRole.OWN
         """
         if target_symbol is self.atom:
-            return "ownvalues"
-        return None
+            return ValueRole.OWN
+        return ValueRole.NONE
 
     def match(self, expression: BaseElement, pattern_context: dict):
         """Try to match the pattern with the expression."""
@@ -546,28 +546,25 @@ class ExpressionPattern(BasePattern):
             element for element in self.elements if element.get_head_name() == head_name
         ]
 
-    def determine_value_role(self, target_symbol: Symbol) -> Optional[str]:
+    def determine_value_role(self, target_symbol: Symbol) -> ValueRole:
         # Special case: Nvalues
         if self.expr.has_form(SymbolN, 2):
             tag = self.elements[0].determine_value_role(target_symbol)
-            if tag in (
-                None,
-                "upvalues",
-            ):
-                return None
-            return "nvalues"
+            if tag in (ValueRole.NONE, ValueRole.UP):
+                return ValueRole.NONE
+            return ValueRole.N
 
         head = self.head
         head_pos = head.determine_value_role(target_symbol)
-        if head_pos == "ownvalues":
-            return "downvalues"
-        if head_pos in ("downvalues", "subvalues"):
-            return "subvalues"
+        if head_pos == ValueRole.OWN:
+            return ValueRole.DOWN
+        if head_pos in (ValueRole.DOWN, ValueRole.SUB):
+            return ValueRole.SUB
         for element in self.elements:
             elem_tag = element.determine_value_role(target_symbol)
-            if elem_tag in ("ownvalues", "downvalues", "subvalues"):
-                return "upvalues"
-        return None
+            if elem_tag in (ValueRole.OWN, ValueRole.DOWN, ValueRole.SUB):
+                return ValueRole.UP
+        return ValueRole.NONE
 
     def __repr__(self):
         return f"<ExpressionPattern: {self.expr}>"
